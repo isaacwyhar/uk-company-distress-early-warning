@@ -11,15 +11,20 @@ from pathlib import Path
 
 import duckdb
 
-from distress_radar.db import create_accounts_table, get_connection
+from distress_radar.db import create_accounts_table, create_company_profile_table, get_connection
 
-RATIOS_SQL = Path(__file__).parent / "sql" / "ratios.sql"
+SQL_DIR = Path(__file__).parent / "sql"
+# Run in this order: company_risk.sql builds on views made in ratios.sql.
+SQL_FILES = ["ratios.sql", "company_risk.sql"]
 
 
 def create_views(con: duckdb.DuckDBPyConnection) -> None:
-    """(Re)create the ratio views. Safe to run any number of times."""
-    create_accounts_table(con)  # a view needs its source table to exist first
-    con.execute(RATIOS_SQL.read_text(encoding="utf-8"))
+    """(Re)create all analysis views. Safe to run any number of times."""
+    # Views need their source tables to exist, even if still empty.
+    create_accounts_table(con)
+    create_company_profile_table(con)
+    for name in SQL_FILES:
+        con.execute((SQL_DIR / name).read_text(encoding="utf-8"))
 
 
 # Plain SQL, readable on its own: one row of headline counts.

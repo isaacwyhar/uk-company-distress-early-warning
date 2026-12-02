@@ -27,6 +27,8 @@ from decimal import Decimal, InvalidOperation
 
 from lxml import etree
 
+from distress_radar.company_numbers import clean_company_number
+
 # Which concept names we accept for each output field, in order of preference.
 # (Names differ slightly between the FRS 102 taxonomy and the old UK GAAP one.)
 CONCEPTS = {
@@ -103,12 +105,17 @@ def _read_contexts(root) -> dict[str, dict]:
         for member in ctx.iter("{*}typedMember"):
             dims[_local(member.get("dimension", ""))] = "typed"
 
+        identifier = ctx.find(".//{*}identifier")  # the company the facts belong to
+
         contexts[ctx.get("id")] = {
             "instant": find_date("instant"),
             "start": find_date("startDate"),
             "end": find_date("endDate"),
             "dims": dims,
-            "entity": (ctx.findtext(".//{*}identifier") or "").strip(),
+            "entity": (identifier.text or "").strip() if identifier is not None else "",
+            # Some filing software swaps the two, putting the number in
+            # scheme="..." and the website address as the text.
+            "entity_scheme": identifier.get("scheme", "") if identifier is not None else "",
         }
     return contexts
 
@@ -202,11 +209,19 @@ def parse_ixbrl(content: bytes, source_name: str = "") -> dict | None:
     starts = [c["start"] for c in contexts.values()
               if c["end"] == period_end and c["start"] and not c["dims"]]
 
-    # Company number: from the XBRL entity identifier, else from the file name
-    # (bulk file names look like Prod223_4346_00021205_20260630.html).
-    company_number = next((c["entity"] for c in contexts.values() if c["entity"]), "")
-    if not company_number and source_name.count("_") >= 3:
-        company_number = source_name.split("_")[2]
+    # Company number, most reliable source first:
+    #   1. the file name, which Companies House itself writes
+    #      (bulk files look like Prod223_4346_00021205_20260630.html);
+    #   2. the XBRL entity identifier, written by the filing software;
+    #   3. the identifier's scheme attribute (for software that swaps them).
+    candidates = []
+    if source_name.count("_") >= 3:
+        candidates.append(source_name.split("_")[2])
+    for c in contexts.values():
+        candidates += [c["entity"], c["entity_scheme"]]
+    company_number = next(
+        (clean for raw in candidates if (clean := clean_company_number(raw))), None
+    )
 
     row = {
         "company_number": company_number,

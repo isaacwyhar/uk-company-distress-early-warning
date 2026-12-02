@@ -97,6 +97,17 @@ refreshed after every ingest:
 | `is_net_liabilities`, `turned_net_liabilities`, `is_net_current_liabilities` | flags |
 
 Division by zero and undisclosed figures give `NULL` (unknown), never 0.
+`*_capped` columns clamp extreme values (ratios to 0–10, % change to ±1,000%) for
+averages and models; `NULL` stays `NULL`.
+
+`v_company_risk` (in [`sql/company_risk.sql`](src/distress_radar/sql/company_risk.sql)) joins the
+latest ratios with each company's latest profile snapshot (status, accounts / confirmation
+statement overdue). It is a LEFT JOIN: companies without a fetched profile stay, with
+`has_profile = FALSE`.
+
+```powershell
+python -m distress_radar.company_profile --from-db 300   # fetch 300 riskiest companies lacking a profile
+```
 
 ```powershell
 python -m distress_radar.ratios   # (re)create views and print an overview

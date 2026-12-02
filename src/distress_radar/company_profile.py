@@ -2,6 +2,7 @@
 
 Run it with:
     python -m distress_radar.company_profile 00021205 SC702592 12345
+    python -m distress_radar.company_profile --from-db 300   # 300 riskiest without a profile
 
 API facts (from the official spec):
 - GET https://api.company-information.service.gov.uk/company/{company_number}
@@ -16,6 +17,7 @@ from datetime import date
 
 import requests
 
+from distress_radar.company_numbers import clean_company_number
 from distress_radar.config import get_api_key
 
 API_BASE = "https://api.company-information.service.gov.uk"
@@ -28,10 +30,9 @@ def normalise_company_number(raw: str) -> str:
     "21205" -> "00021205" (Excel often drops leading zeros!)
     " sc702592 " -> "SC702592"
     """
-    number = raw.strip().upper()
-    if number.isdigit():
-        number = number.zfill(8)  # pad with zeros on the left to 8 digits
-    return number
+    # Same rule as the accounts parser; anything unrecognisable is passed
+    # through as typed, and the API will answer "not found".
+    return clean_company_number(raw) or raw.strip().upper()
 
 
 def fetch_company_profile(company_number: str, api_key: str, session=None,
@@ -117,25 +118,69 @@ def fetch_profiles(company_numbers: list[str], api_key: str, session=None) -> tu
     return rows, not_found
 
 
+# Companies with accounts but no profile yet, riskiest first, so that a
+# limited number of API calls is spent where it matters most.
+# (DESC NULLS LAST = TRUE first, then FALSE, unknowns at the end.)
+MISSING_PROFILES_SQL = """
+SELECT company_number
+FROM v_company_risk
+WHERE NOT has_profile
+ORDER BY turned_net_liabilities DESC NULLS LAST,
+         is_net_liabilities     DESC NULLS LAST,
+         current_ratio          ASC  NULLS LAST,
+         company_number
+LIMIT ?
+"""
+
+BATCH_SIZE = 50  # save every 50 companies, so an interruption loses little
+
+
+def companies_missing_profiles(con, limit: int) -> list[str]:
+    """Company numbers from the accounts that have no profile yet."""
+    return [row[0] for row in con.execute(MISSING_PROFILES_SQL, [limit]).fetchall()]
+
+
 def main() -> None:
     # Imported here so this module's functions work even without a database.
     from distress_radar.db import get_connection, save_company_profiles
+    from distress_radar.ratios import create_views
 
     parser = argparse.ArgumentParser(description="Fetch company profiles into DuckDB.")
-    parser.add_argument("company_numbers", nargs="+", help="one or more company numbers")
+    parser.add_argument("company_numbers", nargs="*", help="one or more company numbers")
+    parser.add_argument("--from-db", type=int, metavar="N",
+                        help="fetch N companies from the accounts that have no profile yet")
     args = parser.parse_args()
 
-    rows, not_found = fetch_profiles(args.company_numbers, get_api_key())
+    numbers = list(args.company_numbers)
+    if args.from_db:
+        con = get_connection()
+        create_views(con)
+        numbers += companies_missing_profiles(con, args.from_db)
+        con.close()
+    if not numbers:
+        parser.error("give company numbers or --from-db N")
 
-    con = get_connection()
-    save_company_profiles(con, rows)
-    for row in rows:
-        print(f"{row['company_number']}  {row['company_name']}: status={row['company_status']}, "
-              f"accounts overdue={row['accounts_overdue']}, "
-              f"confirmation statement overdue={row['confirmation_statement_overdue']}")
-    for number in not_found:
+    api_key = get_api_key()
+    print(f"Fetching {len(numbers)} profiles (~{len(numbers) * SECONDS_BETWEEN_CALLS / 60:.0f} min)...")
+    saved, all_not_found = 0, []
+    for start in range(0, len(numbers), BATCH_SIZE):
+        batch = numbers[start:start + BATCH_SIZE]
+        rows, not_found = fetch_profiles(batch, api_key)
+        con = get_connection()
+        saved += save_company_profiles(con, rows)
+        con.close()
+        all_not_found += not_found
+        if len(numbers) <= 20:  # few companies: show each one
+            for row in rows:
+                print(f"{row['company_number']}  {row['company_name']}: status={row['company_status']}, "
+                      f"accounts overdue={row['accounts_overdue']}, "
+                      f"confirmation statement overdue={row['confirmation_statement_overdue']}")
+        else:
+            print(f"  ...{min(start + BATCH_SIZE, len(numbers))}/{len(numbers)} done")
+
+    for number in all_not_found:
         print(f"{number}: not found")
-    con.close()
+    print(f"Saved {saved} profiles.")
 
 
 if __name__ == "__main__":

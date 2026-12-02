@@ -14,6 +14,15 @@
 --     "unknown" must not look like "no cash".
 
 
+-- clamp(x, low, high): squeeze a value into [low, high], keeping NULL as NULL.
+-- Why not just LEAST(GREATEST(x, low), high)? Because in DuckDB
+-- LEAST/GREATEST IGNORE NULLs: LEAST(NULL, 10) = 10. That would turn
+-- "unknown" into "very liquid". The CASE protects against that.
+-- A MACRO is a small reusable SQL function, like a named Excel formula.
+CREATE OR REPLACE MACRO clamp(x, low, high) AS
+    CASE WHEN x IS NULL THEN NULL ELSE LEAST(GREATEST(x, low), high) END;
+
+
 -- View 1: one row per filed accounts document, with ratios added.
 CREATE OR REPLACE VIEW v_accounts_ratios AS
 SELECT
@@ -51,6 +60,17 @@ SELECT
     -- ABS() in the denominator keeps the sign meaningful when last year was negative.
     ROUND((net_assets - net_assets_prior) / NULLIF(ABS(net_assets_prior), 0), 4) AS net_assets_change_pct,
     cash - cash_prior                                                     AS cash_change,
+
+    -- Capped ("winsorised") copies for averages, charts and models.
+    -- A company with £1 of short-term creditors can show a current ratio of
+    -- 46,286, which would swamp any average. Above 10 a company is "very
+    -- liquid" either way, so capping loses no distress signal (distress
+    -- lives at the LOW end). The uncapped columns above stay for checking.
+    clamp(ROUND(current_assets / NULLIF(creditors_within_one_year, 0), 2), 0, 10) AS current_ratio_capped,
+    clamp(ROUND(cash / NULLIF(creditors_within_one_year, 0), 2), 0, 10)           AS cash_ratio_capped,
+    -- Movements vs a near-zero prior year explode the same way; cap at ±1,000%.
+    clamp(ROUND((net_assets - net_assets_prior) / NULLIF(ABS(net_assets_prior), 0), 4), -10, 10)
+                                                                          AS net_assets_change_pct_capped,
 
     -- Flags (TRUE / FALSE / NULL if unknown).
     net_assets < 0                                                        AS is_net_liabilities,

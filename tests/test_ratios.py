@@ -31,6 +31,11 @@ ROWS = [
      "period_end": date(2025, 3, 31), "current_assets": 100, "creditors_within_one_year": 50, "net_assets": 50},
     {"source_file": "c4_2026.html", "company_number": "00000004", "bulk_date": date(2026, 12, 1),
      "period_end": date(2026, 3, 31), "current_assets": 90, "creditors_within_one_year": 100, "net_assets": -10},
+    {   # Outlier: £1 of creditors (real case seen in the data).
+        "source_file": "outlier.html", "company_number": "00000005", "bulk_date": date(2026, 12, 1),
+        "period_end": date(2026, 3, 31), "current_assets": 46286, "creditors_within_one_year": 1,
+        "net_assets": 46285, "net_assets_prior": 1,
+    },
 ]
 
 
@@ -88,6 +93,21 @@ def test_latest_view_keeps_only_newest_filing(con):
     r = ratios_for(con, "00000004")
     assert r["period_end"] == date(2026, 3, 31)
     assert r["current_ratio"] == 0.9
+
+
+def test_outliers_are_capped_but_raw_value_kept(con):
+    r = ratios_for(con, "00000005")
+    assert r["current_ratio"] == 46286          # raw, for checking
+    assert r["current_ratio_capped"] == 10      # for averages and models
+    assert r["net_assets_change_pct_capped"] == 10
+
+
+def test_capping_keeps_unknown_as_unknown(con):
+    # The LEAST(NULL, 10) = 10 trap: an undisclosed cash figure must stay NULL.
+    r = ratios_for(con, "00000003")
+    assert r["cash_ratio_capped"] is None
+    assert r["current_ratio_capped"] is None    # creditors were 0
+    assert ratios_for(con, "00000001")["current_ratio_capped"] == 2.0  # normal value untouched
 
 
 def test_views_work_on_empty_database():
