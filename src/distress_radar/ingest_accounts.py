@@ -14,6 +14,7 @@ from pathlib import Path
 from distress_radar.accounts_download import download_latest
 from distress_radar.db import get_connection, save_accounts
 from distress_radar.ixbrl_parser import parse_ixbrl
+from distress_radar.ratios import create_views
 
 
 def parse_zip(zip_path: Path, bulk_date: date, limit: int | None = None) -> tuple[list[dict], dict]:
@@ -69,6 +70,7 @@ def main() -> None:
 
     con = get_connection()
     saved = save_accounts(con, rows)
+    create_views(con)  # keep the ratio views in the database up to date
     total = con.execute("SELECT count(*) FROM accounts_balance_sheet").fetchone()[0]
     con.close()
 

@@ -78,6 +78,30 @@ Known gaps: nested `_CIC.zip` filings (~0.2%) are skipped; group/charity breakdo
 - [x] Step 3 – company profile lookup via REST API
 - [x] Step 4 – daily GitHub Actions run
 
+## Financial ratios (week 2)
+
+Defined in [`src/distress_radar/sql/ratios.sql`](src/distress_radar/sql/ratios.sql) as DuckDB views,
+refreshed after every ingest:
+
+- `v_accounts_ratios` – one row per filing
+- `v_latest_ratios` – latest filing per company
+
+| Column | Formula |
+|---|---|
+| `current_ratio` (+ `_prior`) | current assets ÷ creditors < 1 year |
+| `cash_ratio` | cash ÷ creditors < 1 year |
+| `net_current_assets` | current assets − creditors < 1 year |
+| `short_term_debt_to_assets` | creditors < 1 year ÷ total assets |
+| `net_assets_change`, `net_assets_change_pct` | vs prior year (% uses \|prior\|) |
+| `cash_change` | vs prior year |
+| `is_net_liabilities`, `turned_net_liabilities`, `is_net_current_liabilities` | flags |
+
+Division by zero and undisclosed figures give `NULL` (unknown), never 0.
+
+```powershell
+python -m distress_radar.ratios   # (re)create views and print an overview
+```
+
 ## Automation (GitHub Actions)
 
 [`.github/workflows/daily-accounts.yml`](.github/workflows/daily-accounts.yml) runs every day

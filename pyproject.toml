@@ -13,6 +13,10 @@ requires-python = ">=3.10"
 # Our code lives in src/, not in the project root.
 where = ["src"]
 
+[tool.setuptools.package-data]
+# Ship the .sql files with the Python code (they are not .py, so list them).
+distress_radar = ["sql/*.sql"]
+
 [tool.pytest.ini_options]
 # Let tests `import distress_radar` straight from src/ without installing the package.
 pythonpath = ["src"]
