@@ -1,0 +1,19 @@
+[build-system]
+# Tells pip how to install this project (needed for `pip install -e .`).
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "distress-radar"
+version = "0.1.0"
+description = "Early-warning signals of financial distress for UK companies, built on Companies House open data."
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+# Our code lives in src/, not in the project root.
+where = ["src"]
+
+[tool.pytest.ini_options]
+# Let tests `import distress_radar` straight from src/ without installing the package.
+pythonpath = ["src"]
+testpaths = ["tests"]

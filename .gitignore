@@ -1,0 +1,22 @@
+# --- Secrets: never commit API keys ---
+.env
+
+# --- Data: downloaded/generated files are too large for git ---
+# Keep the folders (via .gitkeep) but ignore their contents.
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+*.duckdb
+*.duckdb.wal
+
+# --- Python build / cache files ---
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# --- Jupyter checkpoints ---
+.ipynb_checkpoints/

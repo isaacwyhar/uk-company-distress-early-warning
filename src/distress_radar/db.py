@@ -1,0 +1,112 @@
+"""Small helpers for the DuckDB database: open it, create tables, save rows."""
+
+from datetime import datetime
+from pathlib import Path
+
+import duckdb
+
+from distress_radar.config import DB_PATH
+
+
+def get_connection(db_path: Path | str = DB_PATH) -> duckdb.DuckDBPyConnection:
+    """Open (or create) the DuckDB database file and return a connection.
+
+    `db_path` defaults to the project database, but tests pass ":memory:"
+    so they never touch the real file.
+    """
+    if str(db_path) != ":memory:":
+        # Make sure the folder exists before DuckDB tries to create the file.
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+    return duckdb.connect(str(db_path))
+
+
+# Money columns use DECIMAL(20, 2): exact amounts with 2 decimal places,
+# never the tiny rounding errors that floating-point numbers can have.
+ACCOUNTS_COLUMNS = {
+    "source_file": "VARCHAR PRIMARY KEY",  # one row per filed accounts document
+    "bulk_date": "DATE",                   # which daily ZIP it came from
+    "company_number": "VARCHAR",           # text, not a number: "SC702592", "00021205"
+    "period_start": "DATE",
+    "period_end": "DATE",
+    "prior_period_end": "DATE",
+    "total_assets": "DECIMAL(20, 2)",
+    "total_assets_prior": "DECIMAL(20, 2)",
+    "current_assets": "DECIMAL(20, 2)",
+    "current_assets_prior": "DECIMAL(20, 2)",
+    "creditors_within_one_year": "DECIMAL(20, 2)",
+    "creditors_within_one_year_prior": "DECIMAL(20, 2)",
+    "net_assets": "DECIMAL(20, 2)",
+    "net_assets_prior": "DECIMAL(20, 2)",
+    "cash": "DECIMAL(20, 2)",
+    "cash_prior": "DECIMAL(20, 2)",
+    "loaded_at": "TIMESTAMP",
+}
+
+
+# One row per company PER DAY: re-running on the same day overwrites that
+# day's row, while different days build up a history. That history is what
+# lets us spot a change later, e.g. "active" -> "liquidation".
+COMPANY_PROFILE_COLUMNS = {
+    "company_number": "VARCHAR",
+    "snapshot_date": "DATE",
+    "company_name": "VARCHAR",
+    "company_status": "VARCHAR",
+    "company_status_detail": "VARCHAR",
+    "accounts_overdue": "BOOLEAN",
+    "accounts_next_due": "DATE",
+    "last_accounts_made_up_to": "DATE",
+    "confirmation_statement_overdue": "BOOLEAN",
+    "confirmation_statement_next_due": "DATE",
+    "has_insolvency_history": "BOOLEAN",
+    "date_of_cessation": "DATE",
+    "raw_json": "JSON",                    # full API answer, kept for later use
+    "fetched_at": "TIMESTAMP",
+}
+
+
+def _create_table(con, table: str, columns: dict, primary_key: list[str]) -> None:
+    """CREATE TABLE IF NOT EXISTS, built from a {column: type} dict."""
+    column_sql = ",\n    ".join(f'"{name}" {sql_type}' for name, sql_type in columns.items())
+    if primary_key:
+        column_sql += f",\n    PRIMARY KEY ({', '.join(primary_key)})"
+    con.execute(f"CREATE TABLE IF NOT EXISTS {table} (\n    {column_sql}\n)")
+
+
+def _upsert(con, table: str, columns: dict, rows: list[dict]) -> int:
+    """Insert rows; a row whose primary key already exists replaces the old one.
+
+    "INSERT OR REPLACE" makes every job safe to re-run: you get updated
+    rows, never duplicates.
+    """
+    if not rows:
+        return 0
+    names = list(columns)
+    placeholders = ", ".join("?" for _ in names)  # one "?" per column
+    values = [[row.get(name) for name in names] for row in rows]
+    con.executemany(
+        f"INSERT OR REPLACE INTO {table} ({', '.join(names)}) VALUES ({placeholders})",
+        values,
+    )
+    return len(rows)
+
+
+def create_accounts_table(con: duckdb.DuckDBPyConnection) -> None:
+    # source_file already carries PRIMARY KEY in its column type.
+    _create_table(con, "accounts_balance_sheet", ACCOUNTS_COLUMNS, primary_key=[])
+
+
+def save_accounts(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:
+    """Save parsed accounts; one row per source file."""
+    create_accounts_table(con)
+    now = datetime.now()
+    return _upsert(con, "accounts_balance_sheet", ACCOUNTS_COLUMNS,
+                   [{**row, "loaded_at": now} for row in rows])
+
+
+def save_company_profiles(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:
+    """Save company profiles; one row per company per day."""
+    _create_table(con, "company_profile", COMPANY_PROFILE_COLUMNS,
+                  primary_key=["company_number", "snapshot_date"])
+    now = datetime.now()
+    return _upsert(con, "company_profile", COMPANY_PROFILE_COLUMNS,
+                   [{**row, "snapshot_date": now.date(), "fetched_at": now} for row in rows])

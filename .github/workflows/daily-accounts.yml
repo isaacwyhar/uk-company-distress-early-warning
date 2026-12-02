@@ -1,0 +1,89 @@
+# Runs the daily accounts ingest (step 2) automatically on GitHub's servers.
+#
+# Important: every run starts on a brand-new, empty machine that is thrown
+# away afterwards. To keep the DuckDB database growing day after day, we
+# restore yesterday's copy from the Actions cache at the start and save the
+# new copy at the end. A downloadable copy is also kept as a run "artifact".
+
+name: Daily accounts ingest
+
+on:
+  schedule:
+    # cron = "minute hour day-of-month month day-of-week", in UTC.
+    # 10:00 UTC every day. Re-running on a day with no new file is harmless:
+    # rows are replaced, never duplicated (INSERT OR REPLACE).
+    - cron: "0 10 * * *"
+  workflow_dispatch: # adds a "Run workflow" button on GitHub for manual runs
+
+# Least privilege: this job only needs to read the repository code.
+permissions:
+  contents: read
+
+# Never run two ingests at the same time (they would race on the database).
+concurrency:
+  group: daily-accounts
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Read from the repository's Secrets (Settings > Secrets and variables > Actions).
+      # The ingest itself does not need it; profile lookups (step 3) will.
+      COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip # reuse downloaded packages between runs (faster)
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        # If any test fails, the job stops here and no bad data is written.
+        run: pytest -q
+
+      - name: Restore database from previous run
+        uses: actions/cache/restore@v6
+        with:
+          path: data/processed
+          key: duckdb-${{ github.run_id }}
+          restore-keys: duckdb- # = "the most recent cache whose name starts with duckdb-"
+
+      - name: Download and parse latest accounts
+        run: python -m distress_radar.ingest_accounts
+
+      - name: Save database for the next run
+        uses: actions/cache/save@v6
+        with:
+          path: data/processed
+          key: duckdb-${{ github.run_id }}
+
+      - name: Upload database as a downloadable artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: distress-duckdb
+          path: data/processed/distress.duckdb
+          retention-days: 14
+
+      - name: Write run summary
+        # Text written to $GITHUB_STEP_SUMMARY appears on the run's page on GitHub.
+        run: |
+          python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          from distress_radar.db import get_connection
+          con = get_connection()
+          rows, days, latest = con.execute(
+              "SELECT count(*), count(DISTINCT bulk_date), max(bulk_date) FROM accounts_balance_sheet"
+          ).fetchone()
+          print("## Daily accounts ingest")
+          print(f"- Rows in database: {rows:,}")
+          print(f"- Daily files loaded: {days}")
+          print(f"- Latest file date: {latest}")
+          EOF

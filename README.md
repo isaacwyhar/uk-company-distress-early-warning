@@ -1,0 +1,96 @@
+# Distress Radar
+
+An early-warning system for **financial distress in UK companies**, built on
+free public data from [Companies House](https://www.gov.uk/government/organisations/companies-house).
+
+> Portfolio project. Week 1 scope: data ingestion only (no scoring model yet).
+
+## Data sources
+
+| Source | What we take from it |
+|---|---|
+| Accounts Data Product (daily ZIP of iXBRL filings) | Balance-sheet figures: total assets, current assets, creditors due within one year, net assets, cash (current and prior year) |
+| Companies House REST API | Company status, accounts overdue, confirmation statement overdue |
+
+## Project layout
+
+```
+src/distress_radar/   Python package (all project code lives here)
+tests/                Automated tests (run with `pytest`)
+data/raw/             Downloaded files, untouched (git-ignored)
+data/processed/       DuckDB database and cleaned outputs (git-ignored)
+notebooks/            Exploratory analysis
+.github/workflows/    Scheduled GitHub Actions jobs
+```
+
+## Setup
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env    # then put your API key in .env
+pytest
+```
+
+## Status
+
+- [x] Step 1 – project structure, config, DuckDB connection
+- [x] Step 2 – download and parse daily accounts (iXBRL → DuckDB)
+
+## Daily accounts ingest
+
+```powershell
+python -m distress_radar.ingest_accounts               # latest daily ZIP
+python -m distress_radar.ingest_accounts --limit 200   # quick test
+python -m distress_radar.ingest_accounts --date 2026-11-07
+```
+
+Result table: `accounts_balance_sheet` in `data/processed/distress.duckdb`,
+one row per filed accounts document, current and prior-year columns side by side.
+
+Extraction rules (checked against a real daily file, 2026-11-07):
+
+| Field | iXBRL concept(s) | Notes |
+|---|---|---|
+| Total assets | `TotalAssets`, else `FixedAssets` + `CurrentAssets` | UK small-company balance sheets rarely tag a total |
+| Current assets | `CurrentAssets` | no dimensions |
+| Creditors < 1 year | `Creditors` / `CreditorsDueWithinOneYear` | dimension *WithinOneYear* or *CurrentFinancialInstruments* |
+| Net assets | `NetAssetsLiabilities`, else `Equity` | no dimensions |
+| Cash | `CashBankOnHand`, else `CashCashEquivalents` | micro-entity accounts usually omit cash |
+
+Values apply the iXBRL `scale` (10^n) and `sign="-"` attributes.
+
+## Company profile lookup
+
+Needs `COMPANIES_HOUSE_API_KEY` in `.env` (free key from the
+[developer hub](https://developer.company-information.service.gov.uk/)).
+
+```powershell
+python -m distress_radar.company_profile 00021205 SC702592
+```
+
+Saves to table `company_profile`: one row per company per day (re-runs on the same
+day overwrite; different days build a history). Stores company status, accounts
+overdue, confirmation statement overdue, next due dates and the full JSON response.
+Calls are spaced 0.5 s apart (API limit: 600 requests / 5 min); HTTP 429 is retried.
+Known gaps: nested `_CIC.zip` filings (~0.2%) are skipped; group/charity breakdowns are ignored.
+- [x] Step 3 – company profile lookup via REST API
+- [x] Step 4 – daily GitHub Actions run
+
+## Automation (GitHub Actions)
+
+[`.github/workflows/daily-accounts.yml`](.github/workflows/daily-accounts.yml) runs every day
+at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run workflow**):
+
+1. install dependencies and run the test suite (stops on failure)
+2. restore the DuckDB database from the previous run (Actions cache)
+3. download and parse the latest daily accounts ZIP
+4. save the database to the cache, upload it as an artifact (kept 14 days), write a run summary
+
+One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
+(**Settings → Secrets and variables → Actions → New repository secret**).
+
+Limitation: the Actions cache is a convenience store, not durable storage
+(GitHub deletes entries unused for 7 days). Moving the database to cloud
+storage is planned for a later week.

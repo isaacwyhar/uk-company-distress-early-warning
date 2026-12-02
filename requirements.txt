@@ -1,0 +1,11 @@
+# Packages this project needs. Install with:  pip install -r requirements.txt
+duckdb>=1.1        # embedded analytical database (a single file, no server)
+python-dotenv>=1.0 # reads secrets from a local .env file
+requests>=2.31     # downloads files / calls web APIs
+lxml>=5.0          # fast XML/HTML parser, used to read iXBRL accounts
+pytest>=8.0        # test runner
+pyyaml>=6.0        # reads YAML files (used to test the GitHub Actions workflow)
+
+# Install this project itself in "editable" mode, so `python -m distress_radar...`
+# works from any folder and code changes take effect without reinstalling.
+-e .

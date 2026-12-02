@@ -1,0 +1,3 @@
+# Store all text files with Linux-style line endings (LF) in the repository.
+# Windows editors cope with LF fine, and GitHub Actions runs on Linux.
+* text=auto eol=lf
