@@ -106,7 +106,8 @@ statement overdue). It is a LEFT JOIN: companies without a fetched profile stay,
 `has_profile = FALSE`.
 
 ```powershell
-python -m distress_radar.company_profile --from-db 300   # fetch 300 riskiest companies lacking a profile
+python -m distress_radar.company_profile --from-db 300              # 300 riskiest: no profile, or one older than 30 days
+python -m distress_radar.company_profile --from-db 300 --max-age 7  # refresh weekly instead
 ```
 
 ```powershell
@@ -156,7 +157,12 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
 1. install dependencies and run the test suite (stops on failure)
 2. restore the DuckDB database from the previous run (Actions cache)
 3. download and parse the latest daily accounts ZIP
-4. save the database to the cache, upload it as an artifact (kept 14 days), write a run summary
+4. look up the profiles of the 500 riskiest companies whose profile is missing or older
+   than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
+   failed but the day's accounts are still saved; a single failing company is skipped
+   and retried the next day
+5. save the database to the cache, upload it as an artifact (kept 14 days), write a run
+   summary (rows, files loaded, profiles looked up, companies per risk level)
 
 One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
 (**Settings → Secrets and variables → Actions → New repository secret**).

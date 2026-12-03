@@ -4,7 +4,7 @@ from datetime import date, datetime
 
 import pytest
 
-from distress_radar.company_profile import companies_missing_profiles
+from distress_radar.company_profile import companies_to_fetch
 from distress_radar.db import get_connection, save_accounts
 from distress_radar.ratios import create_views
 
@@ -60,7 +60,18 @@ def test_one_row_per_company_even_with_profile_history(con):
     assert con.execute("SELECT count(*) FROM v_company_risk").fetchone()[0] == 3
 
 
+TODAY = date(2026, 12, 3)
+
+
 def test_missing_profiles_are_listed_riskiest_first(con):
-    # 00000001 already has a profile; 00000002 turned negative this year.
-    assert companies_missing_profiles(con, limit=10) == ["00000002", "00000003"]
-    assert companies_missing_profiles(con, limit=1) == ["00000002"]
+    # 00000001's profile (2 Dec) is fresh; 00000002 turned negative this year.
+    assert companies_to_fetch(con, limit=10, today=TODAY) == ["00000002", "00000003"]
+    assert companies_to_fetch(con, limit=1, today=TODAY) == ["00000002"]
+
+
+def test_old_profiles_are_refreshed(con):
+    # 31 days later the 2 Dec snapshot is older than 30 days: look it up again.
+    later = date(2027, 1, 2)
+    assert companies_to_fetch(con, limit=10, today=later) == ["00000002", "00000003", "00000001"]
+    # A shorter limit on age makes it stale sooner.
+    assert "00000001" in companies_to_fetch(con, limit=10, max_age_days=0, today=TODAY)

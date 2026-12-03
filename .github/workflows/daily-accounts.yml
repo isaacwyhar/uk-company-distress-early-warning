@@ -1,4 +1,6 @@
-# Runs the daily accounts ingest (step 2) automatically on GitHub's servers.
+# Runs automatically on GitHub's servers every day:
+#   1. the daily accounts ingest (week 1, step 2)
+#   2. company profile lookups for the riskiest companies (week 2, step 4)
 #
 # Important: every run starts on a brand-new, empty machine that is thrown
 # away afterwards. To keep the DuckDB database growing day after day, we
@@ -30,8 +32,11 @@ jobs:
     timeout-minutes: 60
     env:
       # Read from the repository's Secrets (Settings > Secrets and variables > Actions).
-      # The ingest itself does not need it; profile lookups (step 3) will.
+      # The ingest does not need it; the profile lookups do.
       COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
+      # How many profiles to look up per day. At 0.5 s per call, 500 take
+      # about 5 minutes and stay under the API limit (600 per 5 minutes).
+      PROFILES_PER_DAY: 500
 
     steps:
       - name: Check out code
@@ -60,6 +65,15 @@ jobs:
       - name: Download and parse latest accounts
         run: python -m distress_radar.ingest_accounts
 
+      - name: Look up profiles of the riskiest companies
+        id: profiles
+        # Companies with no profile yet, or one older than 30 days, riskiest first.
+        # continue-on-error: if the API is down, still save today's accounts
+        # (the next steps run anyway; the summary shows the problem).
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python -m distress_radar.company_profile --from-db "$PROFILES_PER_DAY"
+
       - name: Save database for the next run
         uses: actions/cache/save@v6
         with:
@@ -75,10 +89,15 @@ jobs:
 
       - name: Write run summary
         # Text written to $GITHUB_STEP_SUMMARY appears on the run's page on GitHub.
+        env:
+          PROFILE_STEP: ${{ steps.profiles.outcome }} # success / failure
         run: |
           python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import os
           from distress_radar.db import get_connection
+          from distress_radar.ratios import create_views
           con = get_connection()
+          create_views(con)
           rows, days, latest = con.execute(
               "SELECT count(*), count(DISTINCT bulk_date), max(bulk_date) FROM accounts_balance_sheet"
           ).fetchone()
@@ -86,4 +105,22 @@ jobs:
           print(f"- Rows in database: {rows:,}")
           print(f"- Daily files loaded: {days}")
           print(f"- Latest file date: {latest}")
+
+          today, ever = con.execute(
+              "SELECT count(*) FILTER (WHERE snapshot_date = current_date), "
+              "count(DISTINCT company_number) FROM company_profile"
+          ).fetchone()
+          print("## Company profiles")
+          print(f"- Lookup step: {os.environ['PROFILE_STEP']}")
+          print(f"- Looked up today: {today:,}")
+          print(f"- Companies with a profile: {ever:,}")
+
+          print("## Early-warning levels")
+          print("| Risk level | Companies |")
+          print("|---|---:|")
+          for level, n in con.execute(
+              "SELECT risk_level, count(*) FROM v_early_warning GROUP BY risk_level "
+              "ORDER BY list_position(['high', 'medium', 'low', 'none'], risk_level)"
+          ).fetchall():
+              print(f"| {level} | {n:,} |")
           EOF

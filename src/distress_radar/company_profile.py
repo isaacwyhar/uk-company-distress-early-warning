@@ -2,7 +2,8 @@
 
 Run it with:
     python -m distress_radar.company_profile 00021205 SC702592 12345
-    python -m distress_radar.company_profile --from-db 300   # 300 riskiest without a profile
+    python -m distress_radar.company_profile --from-db 300   # 300 riskiest: no profile, or older than 30 days
+    python -m distress_radar.company_profile --from-db 300 --max-age 7
 
 API facts (from the official spec):
 - GET https://api.company-information.service.gov.uk/company/{company_number}
@@ -13,7 +14,7 @@ API facts (from the official spec):
 import argparse
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 
 import requests
 
@@ -103,31 +104,53 @@ def extract_profile_fields(profile: dict) -> dict:
     }
 
 
-def fetch_profiles(company_numbers: list[str], api_key: str, session=None) -> tuple[list[dict], list[str]]:
-    """Fetch several companies politely (with a pause between calls)."""
+def fetch_profiles(company_numbers: list[str], api_key: str,
+                   session=None) -> tuple[list[dict], list[str], list[str]]:
+    """Fetch several companies politely (with a pause between calls).
+
+    Returns (profiles, not found, failed). One company failing (a server
+    error or timeout) is noted and skipped, so it cannot stop the other
+    499 in a daily run. A rejected API key (401/403) still stops everything,
+    because then every following call would fail too.
+    """
     session = session or requests.Session()
-    rows, not_found = [], []
+    rows, not_found, failed = [], [], []
     for i, number in enumerate(company_numbers):
         if i > 0:
             time.sleep(SECONDS_BETWEEN_CALLS)
-        profile = fetch_company_profile(number, api_key, session=session)
+        try:
+            profile = fetch_company_profile(number, api_key, session=session)
+        except requests.HTTPError as error:
+            if error.response is not None and error.response.status_code in (401, 403):
+                raise
+            failed.append(normalise_company_number(number))
+            continue
+        except (requests.ConnectionError, requests.Timeout, RuntimeError):
+            failed.append(normalise_company_number(number))
+            continue
         if profile is None:
             not_found.append(normalise_company_number(number))
         else:
             rows.append(extract_profile_fields(profile))
-    return rows, not_found
+    return rows, not_found, failed
 
 
-# Companies with accounts but no profile yet, riskiest first, so that a
-# limited number of API calls is spent where it matters most.
-# (DESC NULLS LAST = TRUE first, then FALSE, unknowns at the end.)
-MISSING_PROFILES_SQL = """
+# Which companies to look up, riskiest first, so that a limited number of
+# API calls is spent where it matters most:
+#   * no profile yet, or
+#   * the latest profile is older than the cut-off date (a company's status
+#     can change, e.g. active -> liquidation, so old snapshots are refreshed).
+# (DESC NULLS LAST = TRUE first, then FALSE, unknowns at the end.
+#  `has_profile ASC` = among equally risky companies, never-checked ones first.)
+PROFILES_TO_FETCH_SQL = """
 SELECT company_number
 FROM v_company_risk
 WHERE NOT has_profile
+   OR profile_date < ?
 ORDER BY turned_net_liabilities DESC NULLS LAST,
          is_net_liabilities     DESC NULLS LAST,
          current_ratio          ASC  NULLS LAST,
+         has_profile            ASC,
          company_number
 LIMIT ?
 """
@@ -135,9 +158,14 @@ LIMIT ?
 BATCH_SIZE = 50  # save every 50 companies, so an interruption loses little
 
 
-def companies_missing_profiles(con, limit: int) -> list[str]:
-    """Company numbers from the accounts that have no profile yet."""
-    return [row[0] for row in con.execute(MISSING_PROFILES_SQL, [limit]).fetchall()]
+DEFAULT_MAX_AGE_DAYS = 30
+
+
+def companies_to_fetch(con, limit: int, max_age_days: int = DEFAULT_MAX_AGE_DAYS,
+                       today: date | None = None) -> list[str]:
+    """Company numbers with no profile, or one older than `max_age_days`."""
+    cutoff = (today or date.today()) - timedelta(days=max_age_days)
+    return [row[0] for row in con.execute(PROFILES_TO_FETCH_SQL, [cutoff, limit]).fetchall()]
 
 
 def main() -> None:
@@ -148,28 +176,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Fetch company profiles into DuckDB.")
     parser.add_argument("company_numbers", nargs="*", help="one or more company numbers")
     parser.add_argument("--from-db", type=int, metavar="N",
-                        help="fetch N companies from the accounts that have no profile yet")
+                        help="fetch the N riskiest companies whose profile is missing or old")
+    parser.add_argument("--max-age", type=int, default=DEFAULT_MAX_AGE_DAYS, metavar="DAYS",
+                        help=f"with --from-db: refresh profiles older than this (default {DEFAULT_MAX_AGE_DAYS})")
     args = parser.parse_args()
 
     numbers = list(args.company_numbers)
     if args.from_db:
         con = get_connection()
         create_views(con)
-        numbers += companies_missing_profiles(con, args.from_db)
+        numbers += companies_to_fetch(con, args.from_db, args.max_age)
         con.close()
     if not numbers:
         parser.error("give company numbers or --from-db N")
 
     api_key = get_api_key()
     print(f"Fetching {len(numbers)} profiles (~{len(numbers) * SECONDS_BETWEEN_CALLS / 60:.0f} min)...")
-    saved, all_not_found = 0, []
+    saved, all_not_found, all_failed = 0, [], []
     for start in range(0, len(numbers), BATCH_SIZE):
         batch = numbers[start:start + BATCH_SIZE]
-        rows, not_found = fetch_profiles(batch, api_key)
+        rows, not_found, failed = fetch_profiles(batch, api_key)
         con = get_connection()
         saved += save_company_profiles(con, rows)
         con.close()
         all_not_found += not_found
+        all_failed += failed
         if len(numbers) <= 20:  # few companies: show each one
             for row in rows:
                 print(f"{row['company_number']}  {row['company_name']}: status={row['company_status']}, "
@@ -180,7 +211,12 @@ def main() -> None:
 
     for number in all_not_found:
         print(f"{number}: not found")
+    if all_failed:
+        print(f"Failed (will be retried next run): {', '.join(all_failed)}")
     print(f"Saved {saved} profiles.")
+    if all_failed and saved == 0:
+        # Nothing worked at all (e.g. the API is down): report it as a failure.
+        raise SystemExit("Every lookup failed.")
 
 
 if __name__ == "__main__":

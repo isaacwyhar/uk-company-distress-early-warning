@@ -40,3 +40,14 @@ def test_api_key_comes_from_secrets_not_hardcoded():
 def test_env_file_is_git_ignored():
     gitignore = (Path(__file__).parents[1] / ".gitignore").read_text().splitlines()
     assert ".env" in gitignore
+
+
+def test_profile_lookup_runs_after_ingest_and_before_saving():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    ingest = next(i for i, c in enumerate(names) if "distress_radar.ingest_accounts" in c)
+    profiles = next(i for i, c in enumerate(names) if "distress_radar.company_profile --from-db" in c)
+    save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
+    assert ingest < profiles < save
+    # An API problem must not throw away the day's accounts.
+    assert steps[profiles]["continue-on-error"] is True
