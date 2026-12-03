@@ -14,8 +14,8 @@ import duckdb
 from distress_radar.db import create_accounts_table, create_company_profile_table, get_connection
 
 SQL_DIR = Path(__file__).parent / "sql"
-# Run in this order: company_risk.sql builds on views made in ratios.sql.
-SQL_FILES = ["ratios.sql", "company_risk.sql"]
+# Run in this order: each file builds on views made by the one before.
+SQL_FILES = ["ratios.sql", "company_risk.sql", "early_warning.sql"]
 
 
 def create_views(con: duckdb.DuckDBPyConnection) -> None:

@@ -113,6 +113,41 @@ python -m distress_radar.company_profile --from-db 300   # fetch 300 riskiest co
 python -m distress_radar.ratios   # (re)create views and print an overview
 ```
 
+## Early-warning score (week 2)
+
+[`sql/early_warning.sql`](src/distress_radar/sql/early_warning.sql) → view `v_early_warning`,
+one row per company. Seven rule-based flags, each TRUE / FALSE / NULL (unknown):
+
+| Flag | Source | Rule |
+|---|---|---|
+| turned net liabilities | accounts | net assets ≥ 0 last year, < 0 this year |
+| net liabilities | accounts | < 0, and not just turned |
+| net assets halved | accounts | still ≥ 0, but fell ≥ 50% |
+| current ratio < 1 | accounts | current assets < creditors < 1 year |
+| confirmation statement overdue | profile | API flag |
+| accounts overdue | profile | API flag |
+| insolvency status | profile | liquidation, administration, receivership, CVA, insolvency proceedings |
+
+The three net-asset flags are mutually exclusive, so one deterioration counts once.
+
+- `red_flag_count` – flags that are TRUE
+- `flags_known` – flags that could be checked (unknown ≠ fine)
+- `flags_triggered` – readable list of the reasons
+- `risk_level` – high (≥ 3, or any insolvency status) / medium (2) / low (1) / none
+
+Thresholds are a starting point, to be validated against later liquidations.
+
+```powershell
+python -m distress_radar.early_warning --top 20
+```
+
+## Looking inside the database
+
+```powershell
+python -m distress_radar.peek                    # list all tables and views
+python -m distress_radar.peek v_early_warning --limit 5 --columns company_number,flags_triggered
+```
+
 ## Automation (GitHub Actions)
 
 [`.github/workflows/daily-accounts.yml`](.github/workflows/daily-accounts.yml) runs every day
