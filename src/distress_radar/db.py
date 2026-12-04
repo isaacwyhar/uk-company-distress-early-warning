@@ -103,10 +103,14 @@ def save_accounts(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:
                    [{**row, "loaded_at": now} for row in rows])
 
 
-def save_company_profiles(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:
-    """Save company profiles; one row per company per day."""
+def create_company_profile_table(con: duckdb.DuckDBPyConnection) -> None:
     _create_table(con, "company_profile", COMPANY_PROFILE_COLUMNS,
                   primary_key=["company_number", "snapshot_date"])
+
+
+def save_company_profiles(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:
+    """Save company profiles; one row per company per day."""
+    create_company_profile_table(con)
     now = datetime.now()
     return _upsert(con, "company_profile", COMPANY_PROFILE_COLUMNS,
                    [{**row, "snapshot_date": now.date(), "fetched_at": now} for row in rows])

@@ -78,6 +78,77 @@ Known gaps: nested `_CIC.zip` filings (~0.2%) are skipped; group/charity breakdo
 - [x] Step 3 – company profile lookup via REST API
 - [x] Step 4 – daily GitHub Actions run
 
+## Financial ratios (week 2)
+
+Defined in [`src/distress_radar/sql/ratios.sql`](src/distress_radar/sql/ratios.sql) as DuckDB views,
+refreshed after every ingest:
+
+- `v_accounts_ratios` – one row per filing
+- `v_latest_ratios` – latest filing per company
+
+| Column | Formula |
+|---|---|
+| `current_ratio` (+ `_prior`) | current assets ÷ creditors < 1 year |
+| `cash_ratio` | cash ÷ creditors < 1 year |
+| `net_current_assets` | current assets − creditors < 1 year |
+| `short_term_debt_to_assets` | creditors < 1 year ÷ total assets |
+| `net_assets_change`, `net_assets_change_pct` | vs prior year (% uses \|prior\|) |
+| `cash_change` | vs prior year |
+| `is_net_liabilities`, `turned_net_liabilities`, `is_net_current_liabilities` | flags |
+
+Division by zero and undisclosed figures give `NULL` (unknown), never 0.
+`*_capped` columns clamp extreme values (ratios to 0–10, % change to ±1,000%) for
+averages and models; `NULL` stays `NULL`.
+
+`v_company_risk` (in [`sql/company_risk.sql`](src/distress_radar/sql/company_risk.sql)) joins the
+latest ratios with each company's latest profile snapshot (status, accounts / confirmation
+statement overdue). It is a LEFT JOIN: companies without a fetched profile stay, with
+`has_profile = FALSE`.
+
+```powershell
+python -m distress_radar.company_profile --from-db 300              # 300 riskiest: no profile, or one older than 30 days
+python -m distress_radar.company_profile --from-db 300 --max-age 7  # refresh weekly instead
+```
+
+```powershell
+python -m distress_radar.ratios   # (re)create views and print an overview
+```
+
+## Early-warning score (week 2)
+
+[`sql/early_warning.sql`](src/distress_radar/sql/early_warning.sql) → view `v_early_warning`,
+one row per company. Seven rule-based flags, each TRUE / FALSE / NULL (unknown):
+
+| Flag | Source | Rule |
+|---|---|---|
+| turned net liabilities | accounts | net assets ≥ 0 last year, < 0 this year |
+| net liabilities | accounts | < 0, and not just turned |
+| net assets halved | accounts | still ≥ 0, but fell ≥ 50% |
+| current ratio < 1 | accounts | current assets < creditors < 1 year |
+| confirmation statement overdue | profile | API flag |
+| accounts overdue | profile | API flag |
+| insolvency status | profile | liquidation, administration, receivership, CVA, insolvency proceedings |
+
+The three net-asset flags are mutually exclusive, so one deterioration counts once.
+
+- `red_flag_count` – flags that are TRUE
+- `flags_known` – flags that could be checked (unknown ≠ fine)
+- `flags_triggered` – readable list of the reasons
+- `risk_level` – high (≥ 3, or any insolvency status) / medium (2) / low (1) / none
+
+Thresholds are a starting point, to be validated against later liquidations.
+
+```powershell
+python -m distress_radar.early_warning --top 20
+```
+
+## Looking inside the database
+
+```powershell
+python -m distress_radar.peek                    # list all tables and views
+python -m distress_radar.peek v_early_warning --limit 5 --columns company_number,flags_triggered
+```
+
 ## Automation (GitHub Actions)
 
 [`.github/workflows/daily-accounts.yml`](.github/workflows/daily-accounts.yml) runs every day
@@ -86,7 +157,12 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
 1. install dependencies and run the test suite (stops on failure)
 2. restore the DuckDB database from the previous run (Actions cache)
 3. download and parse the latest daily accounts ZIP
-4. save the database to the cache, upload it as an artifact (kept 14 days), write a run summary
+4. look up the profiles of the 500 riskiest companies whose profile is missing or older
+   than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
+   failed but the day's accounts are still saved; a single failing company is skipped
+   and retried the next day
+5. save the database to the cache, upload it as an artifact (kept 14 days), write a run
+   summary (rows, files loaded, profiles looked up, companies per risk level)
 
 One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
 (**Settings → Secrets and variables → Actions → New repository secret**).

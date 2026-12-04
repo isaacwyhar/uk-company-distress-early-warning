@@ -7,11 +7,13 @@ answers we prepared. This keeps tests fast, free and repeatable.
 from datetime import date
 
 import pytest
+import requests
 
 from distress_radar import company_profile
 from distress_radar.company_profile import (
     extract_profile_fields,
     fetch_company_profile,
+    fetch_profiles,
     normalise_company_number,
 )
 from distress_radar.db import get_connection, save_company_profiles
@@ -41,8 +43,9 @@ class FakeResponse:
         return self._data
 
     def raise_for_status(self):
+        # Same error type as the real `requests` library raises.
         if self.status_code >= 400:
-            raise RuntimeError(f"HTTP {self.status_code}")
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
 
 
 class FakeSession:
@@ -86,7 +89,7 @@ def test_fetch_retries_after_rate_limit(monkeypatch):
 
 
 def test_bad_api_key_raises_error():
-    with pytest.raises(RuntimeError, match="401"):
+    with pytest.raises(requests.HTTPError, match="401"):
         fetch_company_profile("00021205", "wrong", session=FakeSession(FakeResponse(401)))
 
 
@@ -115,3 +118,23 @@ def test_same_day_rerun_keeps_one_row_per_company():
     assert con.execute("SELECT count(*) FROM company_profile").fetchone()[0] == 1
     status = con.execute("SELECT raw_json->>'company_status' FROM company_profile").fetchone()[0]
     assert status == "active"  # raw JSON is queryable with SQL
+
+
+def test_one_failing_company_does_not_stop_the_rest(monkeypatch):
+    monkeypatch.setattr(company_profile.time, "sleep", lambda s: None)
+    session = FakeSession(FakeResponse(500),                      # server error: skip it
+                          FakeResponse(404),                      # not found
+                          FakeResponse(200, SAMPLE_PROFILE))      # fine
+    rows, not_found, failed = fetch_profiles(["11111111", "22222222", "00021205"], "k", session=session)
+    assert failed == ["11111111"]
+    assert not_found == ["22222222"]
+    assert [r["company_number"] for r in rows] == ["00021205"]
+
+
+def test_bad_api_key_stops_the_whole_run(monkeypatch):
+    # With a wrong key every call would fail, so stop at once instead of 500 times.
+    monkeypatch.setattr(company_profile.time, "sleep", lambda s: None)
+    session = FakeSession(FakeResponse(401), FakeResponse(200, SAMPLE_PROFILE))
+    with pytest.raises(requests.HTTPError):
+        fetch_profiles(["00021205", "00021205"], "wrong", session=session)
+    assert len(session.calls) == 1
