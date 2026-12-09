@@ -60,6 +60,9 @@ Extraction rules (checked against a real daily file, 2026-11-07):
 | Cash | `CashBankOnHand`, else `CashCashEquivalents` | micro-entity accounts usually omit cash |
 
 Values apply the iXBRL `scale` (10^n) and `sign="-"` attributes.
+Company numbers come from the file name first (8 characters, leading zeros restored).
+Every ingest re-applies this rule to rows already stored, so rows saved by older
+versions of the parser are corrected too.
 
 ## Company profile lookup
 
