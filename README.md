@@ -3,7 +3,9 @@
 An early-warning system for **financial distress in UK companies**, built on
 free public data from [Companies House](https://www.gov.uk/government/organisations/companies-house).
 
-> Portfolio project. Week 1 scope: data ingestion only (no scoring model yet).
+> Portfolio project, built week by week: data collection (week 1), ratios and a
+> rule-based early-warning score (week 2), durable storage, outcome tracking and a
+> first charts notebook (week 3).
 
 ## Data sources
 
@@ -19,7 +21,7 @@ src/distress_radar/   Python package (all project code lives here)
 tests/                Automated tests (run with `pytest`)
 data/raw/             Downloaded files, untouched (git-ignored)
 data/processed/       DuckDB database and cleaned outputs (git-ignored)
-notebooks/            Exploratory analysis
+notebooks/            Analysis notebooks with charts (see below)
 .github/workflows/    Scheduled GitHub Actions jobs
 ```
 
@@ -145,6 +147,43 @@ Thresholds are a starting point, to be validated against later liquidations.
 python -m distress_radar.early_warning --top 20
 ```
 
+## Status changes (week 3)
+
+To test the warnings we need outcomes: did a flagged company later enter liquidation?
+
+- `early_warning_history` (table) – each company's score, saved by the daily run on
+  the days it changes. Using today's score would be circular (an insolvency status is
+  itself a red flag), so we compare with the score from **before** the change.
+- `v_status_changes` (view) – every change between two profile lookups of the same
+  company, with `event_type`: `insolvency` (liquidation, administration, receivership,
+  voluntary arrangement, or a new insolvency history), `dissolved`,
+  `strike_off_proposed`, `back_to_normal` or `other`, plus `risk_level_before`.
+
+Limits: a change is only seen when the company is looked up again (every 30 days for
+the riskiest companies), so `detected_on` can be weeks after the real event
+(`days_between_snapshots` shows the gap); companies never looked up show no changes.
+
+```powershell
+python -m distress_radar.status_changes            # changes by type, latest changes
+python -m distress_radar.status_changes --record   # also save today's warning levels
+```
+
+## Charts notebook (week 3)
+
+[`notebooks/01_first_look.ipynb`](notebooks/01_first_look.ipynb) charts what the pipeline
+has collected: companies per early-warning level, which warning signs fire most often,
+the spread of the current ratio, and accounts per daily file. GitHub shows it with its
+charts; to re-run it on fresh data:
+
+```powershell
+pip install -r requirements-notebooks.txt   # once: JupyterLab, matplotlib, pandas
+python -m distress_radar.backup restore     # latest database into data/processed/
+jupyter lab notebooks/01_first_look.ipynb   # then Run > Run All Cells
+```
+
+The notebook copies the database into memory read-only, so it never changes the file and
+never blocks the daily ingest.
+
 ## Looking inside the database
 
 ```powershell
@@ -158,18 +197,40 @@ python -m distress_radar.peek v_early_warning --limit 5 --columns company_number
 at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run workflow**):
 
 1. install dependencies and run the test suite (stops on failure)
-2. restore the DuckDB database from the previous run (Actions cache)
+2. restore the DuckDB database from the previous run (Actions cache; if it is gone,
+   the newest `db-backup` Release copy)
 3. download and parse the latest daily accounts ZIP
 4. look up the profiles of the 500 riskiest companies whose profile is missing or older
    than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
    failed but the day's accounts are still saved; a single failing company is skipped
    and retried the next day
-5. save the database to the cache, upload it as an artifact (kept 14 days), write a run
-   summary (rows, files loaded, profiles looked up, companies per risk level)
+5. save today's warning levels to `early_warning_history` (companies whose score changed)
+6. save the database to the cache and (on main) to the `db-backup` Release, upload it as
+   an artifact (kept 14 days), write a run summary (rows, files loaded, profiles looked
+   up, companies per risk level, status changes detected)
+7. (on main) keep the schedule switched on - see below
 
 One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
 (**Settings → Secrets and variables → Actions → New repository secret**).
 
-Limitation: the Actions cache is a convenience store, not durable storage
-(GitHub deletes entries unused for 7 days). Moving the database to cloud
-storage is planned for a later week.
+### Durable storage (week 3)
+
+The Actions cache is fast but GitHub deletes entries unused for 7 days, so every
+run on `main` also uploads a compressed, dated copy of the database
+(`distress-YYYY-MM-DD.duckdb.gz`) to the GitHub Release **`db-backup`**, keeping the
+newest 7. When a run finds no cache, it restores the newest copy from there.
+An empty database is never uploaded, and old copies are deleted only after the new
+one is uploaded.
+
+```powershell
+python -m distress_radar.backup list      # needs the GitHub CLI (gh), logged in
+python -m distress_radar.backup restore   # download the newest copy to data/processed/
+```
+
+### Keeping the schedule alive (week 3)
+
+GitHub switches off scheduled workflows in public repositories after 60 days without
+a commit, which would silently stop the daily collection. Each run on `main` therefore
+calls the GitHub API to "enable" the workflow again (`actions: write` permission),
+which resets that 60-day clock without dummy commits. If this step ever fails, the
+data run still succeeds; GitHub also emails the owner a warning before disabling.

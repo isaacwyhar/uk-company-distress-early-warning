@@ -34,7 +34,8 @@ def test_runs_tests_before_the_ingest():
 def test_api_key_comes_from_secrets_not_hardcoded():
     wf = load_workflow()
     assert wf["jobs"]["ingest"]["env"]["COMPANIES_HOUSE_API_KEY"] == "${{ secrets.COMPANIES_HOUSE_API_KEY }}"
-    assert wf["permissions"] == {"contents": "read"}
+    # Only "contents" (Release backups) and "actions" (keep-alive); nothing else.
+    assert wf["permissions"] == {"contents": "write", "actions": "write"}
 
 
 def test_env_file_is_git_ignored():
@@ -51,3 +52,37 @@ def test_profile_lookup_runs_after_ingest_and_before_saving():
     assert ingest < profiles < save
     # An API problem must not throw away the day's accounts.
     assert steps[profiles]["continue-on-error"] is True
+
+
+def test_release_backup_only_on_main_and_restore_only_without_cache():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    by_run = {s.get("run", ""): s for s in steps}
+    restore = by_run["python -m distress_radar.backup restore"]
+    upload = by_run["python -m distress_radar.backup upload"]
+    assert restore["if"] == "steps.cache.outputs.cache-matched-key == ''"
+    assert upload["if"] == "github.ref == 'refs/heads/main'"
+    runs = [s.get("run", "") for s in steps]
+    # Restore before the ingest; back up after it.
+    assert runs.index("python -m distress_radar.backup restore") < runs.index("python -m distress_radar.ingest_accounts")
+    assert runs.index("python -m distress_radar.ingest_accounts") < runs.index("python -m distress_radar.backup upload")
+
+
+def test_warning_levels_recorded_after_profiles_and_before_saving():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    profiles = next(i for i, c in enumerate(names) if "distress_radar.company_profile --from-db" in c)
+    record = next(i for i, c in enumerate(names) if "distress_radar.status_changes --record" in c)
+    save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
+    # After the profiles (so today's statuses count), before the save (so it is kept).
+    assert profiles < record < save
+    assert steps[record]["continue-on-error"] is True
+
+
+def test_keep_alive_only_on_main_and_never_fails_the_run():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    keep_alive = next(s for s in steps if "/actions/workflows/daily-accounts.yml/enable" in s.get("run", ""))
+    assert keep_alive["run"].startswith("gh api --method PUT")
+    assert keep_alive["if"] == "github.ref == 'refs/heads/main'"
+    assert keep_alive["continue-on-error"] is True
+    # The file name in the API call must match this workflow's real file name.
+    assert WORKFLOW.name in keep_alive["run"]

@@ -21,6 +21,31 @@ def get_connection(db_path: Path | str = DB_PATH) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(str(db_path))
 
 
+def load_into_memory(db_path: Path | str = DB_PATH) -> duckdb.DuckDBPyConnection:
+    """Copy every table of the database file into a new in-memory database.
+
+    For analysis (notebooks): the file is opened READ-ONLY and closed again,
+    so nothing we do can change it, and the daily ingest is never blocked
+    (DuckDB allows only one writer at a time). The copy takes about a second.
+    """
+    if not Path(db_path).exists():
+        raise FileNotFoundError(
+            f"No database at {db_path}. Get the latest copy first, e.g. "
+            "python -m distress_radar.backup restore"
+        )
+    con = duckdb.connect(":memory:")
+    quoted = str(db_path).replace("'", "''")  # SQL-escape any ' in the path
+    con.execute(f"ATTACH '{quoted}' AS source (READ_ONLY)")
+    tables = con.execute(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_catalog = 'source' AND table_type = 'BASE TABLE'"
+    ).fetchall()
+    for (table,) in tables:
+        con.execute(f'CREATE TABLE "{table}" AS SELECT * FROM source."{table}"')
+    con.execute("DETACH source")
+    return con
+
+
 # Money columns use DECIMAL(20, 2): exact amounts with 2 decimal places,
 # never the tiny rounding errors that floating-point numbers can have.
 ACCOUNTS_COLUMNS = {
@@ -62,6 +87,21 @@ COMPANY_PROFILE_COLUMNS = {
     "date_of_cessation": "DATE",
     "raw_json": "JSON",                    # full API answer, kept for later use
     "fetched_at": "TIMESTAMP",
+}
+
+
+# The early-warning view only shows TODAY's score. To test the warnings
+# later ("was this company flagged BEFORE it went into liquidation?") we
+# must remember past scores. To keep the table small, a company gets a new
+# row only on days its score changes; its level on any date is its latest
+# row on or before that date.
+WARNING_HISTORY_COLUMNS = {
+    "company_number": "VARCHAR",
+    "snapshot_date": "DATE",
+    "risk_level": "VARCHAR",
+    "red_flag_count": "INTEGER",
+    "flags_known": "INTEGER",
+    "flags_triggered": "VARCHAR",
 }
 
 
@@ -133,6 +173,11 @@ def repair_company_numbers(con: duckdb.DuckDBPyConnection) -> int:
 
 def create_company_profile_table(con: duckdb.DuckDBPyConnection) -> None:
     _create_table(con, "company_profile", COMPANY_PROFILE_COLUMNS,
+                  primary_key=["company_number", "snapshot_date"])
+
+
+def create_warning_history_table(con: duckdb.DuckDBPyConnection) -> None:
+    _create_table(con, "early_warning_history", WARNING_HISTORY_COLUMNS,
                   primary_key=["company_number", "snapshot_date"])
 
 

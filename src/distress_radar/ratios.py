@@ -11,11 +11,16 @@ from pathlib import Path
 
 import duckdb
 
-from distress_radar.db import create_accounts_table, create_company_profile_table, get_connection
+from distress_radar.db import (
+    create_accounts_table,
+    create_company_profile_table,
+    create_warning_history_table,
+    get_connection,
+)
 
 SQL_DIR = Path(__file__).parent / "sql"
 # Run in this order: each file builds on views made by the one before.
-SQL_FILES = ["ratios.sql", "company_risk.sql", "early_warning.sql"]
+SQL_FILES = ["ratios.sql", "company_risk.sql", "early_warning.sql", "status_changes.sql"]
 
 
 def create_views(con: duckdb.DuckDBPyConnection) -> None:
@@ -23,6 +28,7 @@ def create_views(con: duckdb.DuckDBPyConnection) -> None:
     # Views need their source tables to exist, even if still empty.
     create_accounts_table(con)
     create_company_profile_table(con)
+    create_warning_history_table(con)
     for name in SQL_FILES:
         con.execute((SQL_DIR / name).read_text(encoding="utf-8"))
 
