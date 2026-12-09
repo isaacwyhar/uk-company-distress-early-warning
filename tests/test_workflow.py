@@ -34,7 +34,8 @@ def test_runs_tests_before_the_ingest():
 def test_api_key_comes_from_secrets_not_hardcoded():
     wf = load_workflow()
     assert wf["jobs"]["ingest"]["env"]["COMPANIES_HOUSE_API_KEY"] == "${{ secrets.COMPANIES_HOUSE_API_KEY }}"
-    assert wf["permissions"] == {"contents": "read"}
+    # Only "contents" (needed to attach backups to a Release); nothing else.
+    assert wf["permissions"] == {"contents": "write"}
 
 
 def test_env_file_is_git_ignored():
@@ -51,3 +52,16 @@ def test_profile_lookup_runs_after_ingest_and_before_saving():
     assert ingest < profiles < save
     # An API problem must not throw away the day's accounts.
     assert steps[profiles]["continue-on-error"] is True
+
+
+def test_release_backup_only_on_main_and_restore_only_without_cache():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    by_run = {s.get("run", ""): s for s in steps}
+    restore = by_run["python -m distress_radar.backup restore"]
+    upload = by_run["python -m distress_radar.backup upload"]
+    assert restore["if"] == "steps.cache.outputs.cache-matched-key == ''"
+    assert upload["if"] == "github.ref == 'refs/heads/main'"
+    runs = [s.get("run", "") for s in steps]
+    # Restore before the ingest; back up after it.
+    assert runs.index("python -m distress_radar.backup restore") < runs.index("python -m distress_radar.ingest_accounts")
+    assert runs.index("python -m distress_radar.ingest_accounts") < runs.index("python -m distress_radar.backup upload")

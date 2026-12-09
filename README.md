@@ -158,18 +158,30 @@ python -m distress_radar.peek v_early_warning --limit 5 --columns company_number
 at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run workflow**):
 
 1. install dependencies and run the test suite (stops on failure)
-2. restore the DuckDB database from the previous run (Actions cache)
+2. restore the DuckDB database from the previous run (Actions cache; if it is gone,
+   the newest `db-backup` Release copy)
 3. download and parse the latest daily accounts ZIP
 4. look up the profiles of the 500 riskiest companies whose profile is missing or older
    than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
    failed but the day's accounts are still saved; a single failing company is skipped
    and retried the next day
-5. save the database to the cache, upload it as an artifact (kept 14 days), write a run
-   summary (rows, files loaded, profiles looked up, companies per risk level)
+5. save the database to the cache and (on main) to the `db-backup` Release, upload it as
+   an artifact (kept 14 days), write a run summary (rows, files loaded, profiles looked
+   up, companies per risk level)
 
 One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
 (**Settings → Secrets and variables → Actions → New repository secret**).
 
-Limitation: the Actions cache is a convenience store, not durable storage
-(GitHub deletes entries unused for 7 days). Moving the database to cloud
-storage is planned for a later week.
+### Durable storage (week 3)
+
+The Actions cache is fast but GitHub deletes entries unused for 7 days, so every
+run on `main` also uploads a compressed, dated copy of the database
+(`distress-YYYY-MM-DD.duckdb.gz`) to the GitHub Release **`db-backup`**, keeping the
+newest 7. When a run finds no cache, it restores the newest copy from there.
+An empty database is never uploaded, and old copies are deleted only after the new
+one is uploaded.
+
+```powershell
+python -m distress_radar.backup list      # needs the GitHub CLI (gh), logged in
+python -m distress_radar.backup restore   # download the newest copy to data/processed/
+```

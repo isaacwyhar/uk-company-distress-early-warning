@@ -4,8 +4,11 @@
 #
 # Important: every run starts on a brand-new, empty machine that is thrown
 # away afterwards. To keep the DuckDB database growing day after day, we
-# restore yesterday's copy from the Actions cache at the start and save the
-# new copy at the end. A downloadable copy is also kept as a run "artifact".
+# restore yesterday's copy at the start and save the new copy at the end:
+#   * Actions cache   - fast, but deleted after 7 days without use
+#   * GitHub Release  - durable: a dated, compressed copy per day (newest 7 kept),
+#                       used when the cache is gone (week 3, step 1)
+# A downloadable copy is also kept as a run "artifact".
 
 name: Daily accounts ingest
 
@@ -17,9 +20,10 @@ on:
     - cron: "0 10 * * *"
   workflow_dispatch: # adds a "Run workflow" button on GitHub for manual runs
 
-# Least privilege: this job only needs to read the repository code.
+# Least privilege: read the code, plus write access to "contents", which is
+# what attaching backup files to a GitHub Release needs. Nothing else.
 permissions:
-  contents: read
+  contents: write
 
 # Never run two ingests at the same time (they would race on the database).
 concurrency:
@@ -34,6 +38,9 @@ jobs:
       # Read from the repository's Secrets (Settings > Secrets and variables > Actions).
       # The ingest does not need it; the profile lookups do.
       COMPANIES_HOUSE_API_KEY: ${{ secrets.COMPANIES_HOUSE_API_KEY }}
+      # Lets the gh command talk to this repository (for the Release backups).
+      # A temporary token GitHub creates for each run; no secret to manage.
+      GH_TOKEN: ${{ github.token }}
       # How many profiles to look up per day. At 0.5 s per call, 500 take
       # about 5 minutes and stay under the API limit (600 per 5 minutes).
       PROFILES_PER_DAY: 500
@@ -56,11 +63,17 @@ jobs:
         run: pytest -q
 
       - name: Restore database from previous run
+        id: cache
         uses: actions/cache/restore@v6
         with:
           path: data/processed
           key: duckdb-${{ github.run_id }}
           restore-keys: duckdb- # = "the most recent cache whose name starts with duckdb-"
+
+      - name: Restore database from the Release backup (only if the cache was empty)
+        # cache-matched-key is empty when no cache was found at all.
+        if: steps.cache.outputs.cache-matched-key == ''
+        run: python -m distress_radar.backup restore
 
       - name: Download and parse latest accounts
         run: python -m distress_radar.ingest_accounts
@@ -79,6 +92,12 @@ jobs:
         with:
           path: data/processed
           key: duckdb-${{ github.run_id }}
+
+      - name: Back up database to the GitHub Release
+        # Only the real daily run on main; test runs on other branches must not
+        # replace the backups.
+        if: github.ref == 'refs/heads/main'
+        run: python -m distress_radar.backup upload
 
       - name: Upload database as a downloadable artifact
         uses: actions/upload-artifact@v7
