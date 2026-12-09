@@ -67,6 +67,17 @@ def test_release_backup_only_on_main_and_restore_only_without_cache():
     assert runs.index("python -m distress_radar.ingest_accounts") < runs.index("python -m distress_radar.backup upload")
 
 
+def test_warning_levels_recorded_after_profiles_and_before_saving():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    profiles = next(i for i, c in enumerate(names) if "distress_radar.company_profile --from-db" in c)
+    record = next(i for i, c in enumerate(names) if "distress_radar.status_changes --record" in c)
+    save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
+    # After the profiles (so today's statuses count), before the save (so it is kept).
+    assert profiles < record < save
+    assert steps[record]["continue-on-error"] is True
+
+
 def test_keep_alive_only_on_main_and_never_fails_the_run():
     steps = load_workflow()["jobs"]["ingest"]["steps"]
     keep_alive = next(s for s in steps if "/actions/workflows/daily-accounts.yml/enable" in s.get("run", ""))

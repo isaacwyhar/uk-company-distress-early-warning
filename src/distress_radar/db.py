@@ -65,6 +65,21 @@ COMPANY_PROFILE_COLUMNS = {
 }
 
 
+# The early-warning view only shows TODAY's score. To test the warnings
+# later ("was this company flagged BEFORE it went into liquidation?") we
+# must remember past scores. To keep the table small, a company gets a new
+# row only on days its score changes; its level on any date is its latest
+# row on or before that date.
+WARNING_HISTORY_COLUMNS = {
+    "company_number": "VARCHAR",
+    "snapshot_date": "DATE",
+    "risk_level": "VARCHAR",
+    "red_flag_count": "INTEGER",
+    "flags_known": "INTEGER",
+    "flags_triggered": "VARCHAR",
+}
+
+
 def _create_table(con, table: str, columns: dict, primary_key: list[str]) -> None:
     """CREATE TABLE IF NOT EXISTS, built from a {column: type} dict."""
     column_sql = ",\n    ".join(f'"{name}" {sql_type}' for name, sql_type in columns.items())
@@ -133,6 +148,11 @@ def repair_company_numbers(con: duckdb.DuckDBPyConnection) -> int:
 
 def create_company_profile_table(con: duckdb.DuckDBPyConnection) -> None:
     _create_table(con, "company_profile", COMPANY_PROFILE_COLUMNS,
+                  primary_key=["company_number", "snapshot_date"])
+
+
+def create_warning_history_table(con: duckdb.DuckDBPyConnection) -> None:
+    _create_table(con, "early_warning_history", WARNING_HISTORY_COLUMNS,
                   primary_key=["company_number", "snapshot_date"])
 
 

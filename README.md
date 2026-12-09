@@ -145,6 +145,27 @@ Thresholds are a starting point, to be validated against later liquidations.
 python -m distress_radar.early_warning --top 20
 ```
 
+## Status changes (week 3)
+
+To test the warnings we need outcomes: did a flagged company later enter liquidation?
+
+- `early_warning_history` (table) – each company's score, saved by the daily run on
+  the days it changes. Using today's score would be circular (an insolvency status is
+  itself a red flag), so we compare with the score from **before** the change.
+- `v_status_changes` (view) – every change between two profile lookups of the same
+  company, with `event_type`: `insolvency` (liquidation, administration, receivership,
+  voluntary arrangement, or a new insolvency history), `dissolved`,
+  `strike_off_proposed`, `back_to_normal` or `other`, plus `risk_level_before`.
+
+Limits: a change is only seen when the company is looked up again (every 30 days for
+the riskiest companies), so `detected_on` can be weeks after the real event
+(`days_between_snapshots` shows the gap); companies never looked up show no changes.
+
+```powershell
+python -m distress_radar.status_changes            # changes by type, latest changes
+python -m distress_radar.status_changes --record   # also save today's warning levels
+```
+
 ## Looking inside the database
 
 ```powershell
@@ -165,10 +186,11 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
    than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
    failed but the day's accounts are still saved; a single failing company is skipped
    and retried the next day
-5. save the database to the cache and (on main) to the `db-backup` Release, upload it as
+5. save today's warning levels to `early_warning_history` (companies whose score changed)
+6. save the database to the cache and (on main) to the `db-backup` Release, upload it as
    an artifact (kept 14 days), write a run summary (rows, files loaded, profiles looked
-   up, companies per risk level)
-6. (on main) keep the schedule switched on - see below
+   up, companies per risk level, status changes detected)
+7. (on main) keep the schedule switched on - see below
 
 One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
 (**Settings → Secrets and variables → Actions → New repository secret**).

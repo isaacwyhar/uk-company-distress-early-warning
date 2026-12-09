@@ -87,6 +87,13 @@ jobs:
         timeout-minutes: 20
         run: python -m distress_radar.company_profile --from-db "$PROFILES_PER_DAY"
 
+      - name: Record today's warning levels and list status changes
+        # Saves each company's score on the days it changes, so a later
+        # liquidation can be compared with the warning we had BEFORE it.
+        # continue-on-error: a problem here must not lose the day's data.
+        continue-on-error: true
+        run: python -m distress_radar.status_changes --record --top 10
+
       - name: Save database for the next run
         uses: actions/cache/save@v6
         with:
@@ -151,4 +158,13 @@ jobs:
               "ORDER BY list_position(['high', 'medium', 'low', 'none'], risk_level)"
           ).fetchall():
               print(f"| {level} | {n:,} |")
+
+          saved_days, changes, insolvencies = con.execute(
+              "SELECT (SELECT count(DISTINCT snapshot_date) FROM early_warning_history), "
+              "count(*), count(*) FILTER (WHERE is_insolvency_event) FROM v_status_changes"
+          ).fetchone()
+          print("## Status changes")
+          print(f"- Days of warning history saved: {saved_days}")
+          print(f"- Status changes detected so far: {changes:,}")
+          print(f"- Of which insolvency (liquidation, administration...): {insolvencies:,}")
           EOF
