@@ -3,7 +3,9 @@
 An early-warning system for **financial distress in UK companies**, built on
 free public data from [Companies House](https://www.gov.uk/government/organisations/companies-house).
 
-> Portfolio project. Week 1 scope: data ingestion only (no scoring model yet).
+> Portfolio project, built week by week: data collection (week 1), ratios and a
+> rule-based early-warning score (week 2), durable storage, outcome tracking and a
+> first charts notebook (week 3).
 
 ## Data sources
 
@@ -19,7 +21,7 @@ src/distress_radar/   Python package (all project code lives here)
 tests/                Automated tests (run with `pytest`)
 data/raw/             Downloaded files, untouched (git-ignored)
 data/processed/       DuckDB database and cleaned outputs (git-ignored)
-notebooks/            Exploratory analysis
+notebooks/            Analysis notebooks with charts (see below)
 .github/workflows/    Scheduled GitHub Actions jobs
 ```
 
@@ -165,6 +167,22 @@ the riskiest companies), so `detected_on` can be weeks after the real event
 python -m distress_radar.status_changes            # changes by type, latest changes
 python -m distress_radar.status_changes --record   # also save today's warning levels
 ```
+
+## Charts notebook (week 3)
+
+[`notebooks/01_first_look.ipynb`](notebooks/01_first_look.ipynb) charts what the pipeline
+has collected: companies per early-warning level, which warning signs fire most often,
+the spread of the current ratio, and accounts per daily file. GitHub shows it with its
+charts; to re-run it on fresh data:
+
+```powershell
+pip install -r requirements-notebooks.txt   # once: JupyterLab, matplotlib, pandas
+python -m distress_radar.backup restore     # latest database into data/processed/
+jupyter lab notebooks/01_first_look.ipynb   # then Run > Run All Cells
+```
+
+The notebook copies the database into memory read-only, so it never changes the file and
+never blocks the daily ingest.
 
 ## Looking inside the database
 

@@ -1,0 +1,7 @@
+# Extra packages for the analysis notebooks in notebooks/ only.
+# The daily GitHub run does not need them, so they are kept apart from
+# requirements.txt. Install with:  pip install -r requirements-notebooks.txt
+-r requirements.txt
+jupyterlab>=4.0    # the notebook editor, opens in your browser
+matplotlib>=3.8    # charts
+pandas>=2.0        # tables (DuckDB results -> DataFrame with .df())
