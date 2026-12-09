@@ -34,8 +34,8 @@ def test_runs_tests_before_the_ingest():
 def test_api_key_comes_from_secrets_not_hardcoded():
     wf = load_workflow()
     assert wf["jobs"]["ingest"]["env"]["COMPANIES_HOUSE_API_KEY"] == "${{ secrets.COMPANIES_HOUSE_API_KEY }}"
-    # Only "contents" (needed to attach backups to a Release); nothing else.
-    assert wf["permissions"] == {"contents": "write"}
+    # Only "contents" (Release backups) and "actions" (keep-alive); nothing else.
+    assert wf["permissions"] == {"contents": "write", "actions": "write"}
 
 
 def test_env_file_is_git_ignored():
@@ -65,3 +65,13 @@ def test_release_backup_only_on_main_and_restore_only_without_cache():
     # Restore before the ingest; back up after it.
     assert runs.index("python -m distress_radar.backup restore") < runs.index("python -m distress_radar.ingest_accounts")
     assert runs.index("python -m distress_radar.ingest_accounts") < runs.index("python -m distress_radar.backup upload")
+
+
+def test_keep_alive_only_on_main_and_never_fails_the_run():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    keep_alive = next(s for s in steps if "/actions/workflows/daily-accounts.yml/enable" in s.get("run", ""))
+    assert keep_alive["run"].startswith("gh api --method PUT")
+    assert keep_alive["if"] == "github.ref == 'refs/heads/main'"
+    assert keep_alive["continue-on-error"] is True
+    # The file name in the API call must match this workflow's real file name.
+    assert WORKFLOW.name in keep_alive["run"]

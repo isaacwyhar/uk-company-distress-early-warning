@@ -168,6 +168,7 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
 5. save the database to the cache and (on main) to the `db-backup` Release, upload it as
    an artifact (kept 14 days), write a run summary (rows, files loaded, profiles looked
    up, companies per risk level)
+6. (on main) keep the schedule switched on - see below
 
 One-time setup: add the repository secret `COMPANIES_HOUSE_API_KEY`
 (**Settings → Secrets and variables → Actions → New repository secret**).
@@ -185,3 +186,11 @@ one is uploaded.
 python -m distress_radar.backup list      # needs the GitHub CLI (gh), logged in
 python -m distress_radar.backup restore   # download the newest copy to data/processed/
 ```
+
+### Keeping the schedule alive (week 3)
+
+GitHub switches off scheduled workflows in public repositories after 60 days without
+a commit, which would silently stop the daily collection. Each run on `main` therefore
+calls the GitHub API to "enable" the workflow again (`actions: write` permission),
+which resets that 60-day clock without dummy commits. If this step ever fails, the
+data run still succeeds; GitHub also emails the owner a warning before disabling.

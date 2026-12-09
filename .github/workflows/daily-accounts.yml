@@ -20,10 +20,10 @@ on:
     - cron: "0 10 * * *"
   workflow_dispatch: # adds a "Run workflow" button on GitHub for manual runs
 
-# Least privilege: read the code, plus write access to "contents", which is
-# what attaching backup files to a GitHub Release needs. Nothing else.
+# Least privilege: only what the steps below need. Nothing else.
 permissions:
-  contents: write
+  contents: write # attach backup files to a GitHub Release
+  actions: write # switch this workflow's schedule back on (keep-alive step)
 
 # Never run two ingests at the same time (they would race on the database).
 concurrency:
@@ -98,6 +98,15 @@ jobs:
         # replace the backups.
         if: github.ref == 'refs/heads/main'
         run: python -m distress_radar.backup upload
+
+      - name: Keep the daily schedule switched on
+        # GitHub switches off scheduled workflows in public repositories after
+        # 60 days without a commit. "Enabling" the workflow through the API
+        # counts as activity and resets that clock, without dummy commits.
+        # Only on main; a failure here must not fail the day's data run.
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/daily-accounts.yml/enable"
 
       - name: Upload database as a downloadable artifact
         uses: actions/upload-artifact@v7
