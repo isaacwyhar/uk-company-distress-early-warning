@@ -5,6 +5,7 @@ from pathlib import Path
 
 import duckdb
 
+from distress_radar.company_numbers import clean_company_number
 from distress_radar.config import DB_PATH
 
 
@@ -101,6 +102,33 @@ def save_accounts(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:
     now = datetime.now()
     return _upsert(con, "accounts_balance_sheet", ACCOUNTS_COLUMNS,
                    [{**row, "loaded_at": now} for row in rows])
+
+
+def repair_company_numbers(con: duckdb.DuckDBPyConnection) -> int:
+    """Re-apply today's company-number rule to rows saved by older versions.
+
+    The week 1 parser stored numbers such as "912163" (leading zeros lost) or
+    even a website address. The parser was fixed in week 2, but rows already
+    in the database kept the old value, so they never matched their company
+    profile. Same rule as the parser: the number in the file name
+    (Prod223_4363_00912163_20260331.html) first, else the stored value.
+    Safe to run every time: rows that are already right are left alone.
+    """
+    create_accounts_table(con)
+    fixes = []
+    for source_file, stored in con.execute(
+        "SELECT source_file, company_number FROM accounts_balance_sheet"
+    ).fetchall():
+        candidates = [source_file.split("_")[2]] if source_file.count("_") >= 3 else []
+        candidates.append(stored)
+        correct = next((c for raw in candidates if (c := clean_company_number(raw))), None)
+        if correct and correct != stored:
+            fixes.append((correct, source_file))
+    if fixes:
+        con.executemany(
+            "UPDATE accounts_balance_sheet SET company_number = ? WHERE source_file = ?", fixes
+        )
+    return len(fixes)
 
 
 def create_company_profile_table(con: duckdb.DuckDBPyConnection) -> None:
