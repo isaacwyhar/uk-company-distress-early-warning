@@ -14,8 +14,8 @@ requires-python = ">=3.10"
 where = ["src"]
 
 [tool.setuptools.package-data]
-# Ship the .sql files with the Python code (they are not .py, so list them).
-distress_radar = ["sql/*.sql"]
+# Ship the .sql and .html files with the Python code (they are not .py, so list them).
+distress_radar = ["sql/*.sql", "templates/*.html"]
 
 [tool.pytest.ini_options]
 # Let tests `import distress_radar` straight from src/ without installing the package.

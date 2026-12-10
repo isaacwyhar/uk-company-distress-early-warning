@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UK Company Distress Radar</title>
+<meta name="description" content="Daily early-warning signals of financial distress for UK companies, built on Companies House public data.">
+<!--
+  Template for distress_radar/dashboard.py. Python replaces the DASHBOARD_DATA
+  placeholder below with a JSON summary; the script at the bottom draws
+  everything from it. No external files: works offline and on GitHub Pages.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9;
+  --surface: #ffffff;
+  --ink: #191919;
+  --ink-soft: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, 0.10);
+  --series: #257de0;
+  --series-hover: #519ced;
+  --critical: #dc3c3d;
+  --warning: #fbb315;
+  --link: #1b64be;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-soft: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --series: #338ced;
+    --series-hover: #6aabf1;
+    --link: #84b9f3;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+a { color: var(--link); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+header.top { padding: 36px 0 12px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 17px; margin: 0 0 2px; }
+.sub, .note { color: var(--ink-soft); }
+.sub { margin: 0; max-width: 760px; }
+.stamp { color: var(--ink-soft); font-size: 13px; margin-top: 10px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 18px 20px; margin: 16px 0;
+}
+.card .note { font-size: 13px; margin: 0 0 10px; }
+.tiles { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 16px; margin: 16px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; }
+.tile .label { color: var(--ink-soft); font-size: 13px; }
+.tile .value { font-size: 28px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
+.tile.hero .value { font-size: 52px; }
+.tile .detail { color: var(--ink-soft); font-size: 13px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.two .card { margin: 0; }
+@media (max-width: 860px) {
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .tile.hero { grid-column: 1 / -1; }
+  .two { grid-template-columns: 1fr; }
+}
+.chart { width: 100%; }
+.chart svg { display: block; overflow: visible; }
+/* The transparent .hit rectangle (bigger than the bar) receives the mouse;
+   the bar and labels let it through, and the bar lights up on hover/focus. */
+.chart .bar { fill: var(--series); pointer-events: none; }
+.chart text { pointer-events: none; }
+.chart .hit:hover + .bar, .chart .hit:focus + .bar { fill: var(--series-hover); }
+.chart .hit { fill: transparent; cursor: default; }
+.chart .hit:focus { outline: none; }
+.chart .gridline { stroke: var(--grid); stroke-width: 1; }
+.chart .baseline { stroke: var(--axis); stroke-width: 1; }
+.chart .ref { stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.chart text { fill: var(--ink-soft); font-size: 12px; }
+.chart text.val, .chart text.ref-label { fill: var(--ink); font-size: 13px; }
+.chart text.cat { fill: var(--ink); font-size: 13px; }
+.chart text.tick { font-variant-numeric: tabular-nums; }
+details.tv { margin-top: 8px; font-size: 13px; }
+details.tv summary { cursor: pointer; color: var(--ink-soft); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-soft); font-weight: 600; font-size: 13px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tv table { margin-top: 6px; max-width: 520px; }
+.filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 6px 0 12px; }
+.filters select, .filters input, button {
+  font: inherit; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--axis); border-radius: 8px; padding: 6px 10px;
+}
+.filters input { min-width: 240px; }
+button { cursor: pointer; }
+.count { color: var(--ink-soft); font-size: 13px; }
+.scroll { overflow-x: auto; }
+#companies td { font-size: 14px; }
+#companies .num-id { color: var(--ink-soft); font-size: 12px; }
+.level { white-space: nowrap; }
+.level::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  margin-right: 6px; vertical-align: 1px;
+}
+.level.high::before { background: var(--critical); }
+.level.medium::before { background: var(--warning); }
+.more { margin-top: 12px; }
+.method dt { font-weight: 600; margin-top: 10px; }
+.method dd { margin: 2px 0 0; color: var(--ink-soft); }
+.method ul { margin: 4px 0; padding-left: 20px; }
+footer { color: var(--ink-soft); font-size: 13px; padding: 8px 0 40px; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.4;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12); max-width: 280px;
+}
+#tip .tv-val { font-weight: 600; font-size: 15px; }
+#tip .tv-sub { color: var(--ink-soft); }
+</style>
+</head>
+<body>
+
+<header class="top"><div class="wrap">
+  <h1>UK Company Distress Radar</h1>
+  <p class="sub">Early-warning signals of financial distress for UK companies, from the
+    accounts and filing records they publish at Companies House. Updated automatically
+    every day.</p>
+  <div class="stamp" id="stamp"></div>
+</div></header>
+
+<main class="wrap">
+  <section class="tiles" id="tiles" aria-label="Key figures"></section>
+
+  <div class="two">
+    <section class="card">
+      <h2>Companies per early-warning level</h2>
+      <p class="note">Each company gets one point per warning sign that fires (7 signs).
+        High = 3 or more, or a formal insolvency status; medium = 2; low = 1.</p>
+      <div class="chart" id="chart-levels"></div>
+      <details class="tv"><summary>Show as table</summary><div id="table-levels"></div></details>
+    </section>
+    <section class="card">
+      <h2>How often each warning sign fires</h2>
+      <p class="note">Share of the companies where the sign could be checked.
+        Filing signs are only known for companies whose record has been looked up.</p>
+      <div class="chart" id="chart-flags"></div>
+      <details class="tv"><summary>Show as table</summary><div id="table-flags"></div></details>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Current ratio: can short-term assets pay short-term debts?</h2>
+    <p class="note">Current assets &divide; creditors due within one year, latest accounts per
+      company. Below 1.0 a company owes more in the next 12 months than it holds in
+      short-term assets. Values of 10 or more are grouped as 10+.</p>
+    <div class="chart" id="chart-ratio"></div>
+    <details class="tv"><summary>Show as table</summary><div id="table-ratio"></div></details>
+  </section>
+
+  <section class="card">
+    <h2>Companies to look at first</h2>
+    <p class="note" id="companies-note"></p>
+    <div class="filters">
+      <label>Level
+        <select id="f-level">
+          <option value="all">High and medium</option>
+          <option value="high">High only</option>
+          <option value="medium">Medium only</option>
+        </select>
+      </label>
+      <input id="f-search" type="search" placeholder="Search name or company number"
+             aria-label="Search name or company number">
+      <span class="count" id="f-count"></span>
+    </div>
+    <div class="scroll">
+      <table id="companies">
+        <thead><tr>
+          <th>Company</th><th>Level</th><th class="num">Signs</th><th>Warning signs</th>
+          <th class="num">Net assets</th><th class="num">Current ratio</th><th>Accounts to</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button class="more" id="more" type="button">Show more</button>
+  </section>
+
+  <section class="card">
+    <h2>Accounts collected per daily file</h2>
+    <p class="note">A health check of the pipeline: Companies House publishes one accounts
+      file for each of five days a week (dated Tuesday to Saturday).</p>
+    <div class="chart" id="chart-daily"></div>
+    <details class="tv"><summary>Show as table</summary><div id="table-daily"></div></details>
+  </section>
+
+  <section class="card method">
+    <h2>How it works, and its limits</h2>
+    <dl>
+      <dt>The 7 warning signs</dt>
+      <dd><ul>
+        <li>From the accounts: turned net liabilities this year; net liabilities (already
+          last year); net assets halved; current ratio below 1. The three net-asset signs
+          exclude each other, so one event is counted once.</li>
+        <li>From the company record: confirmation statement overdue; accounts overdue;
+          a formal insolvency status (liquidation, administration, receivership...).</li>
+      </ul></dd>
+      <dt>Unknown is not the same as fine</dt>
+      <dd>A sign that cannot be checked (a figure not disclosed, or a record not looked up
+        yet) does not add to the score. Company records are looked up 500 a day, riskiest
+        first, and refreshed every 30 days.</dd>
+      <dt>Not yet validated</dt>
+      <dd>The rules are a transparent starting point, not a calibrated model. Each
+        company's level is saved daily, so it can later be compared with what actually
+        happened (e.g. entering liquidation). Small companies often show net liabilities
+        for years without failing.</dd>
+      <dt>Not advice</dt>
+      <dd>For research and education only. Not credit, investment or legal advice.</dd>
+    </dl>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  Source: Companies House public data (daily accounts files and the public company
+  information API). Code:
+  <a href="https://github.com/isaacwyhar/uk-company-distress-early-warning">github.com/isaacwyhar/uk-company-distress-early-warning</a>
+</div></footer>
+
+<div id="tip" role="tooltip"></div>
+
+<script id="dashboard-data" type="application/json">/*__DASHBOARD_DATA__*/null</script>
+<script>
+"use strict";
+const DATA = JSON.parse(document.getElementById("dashboard-data").textContent);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const nf = new Intl.NumberFormat("en-GB");
+const fmt = n => nf.format(n);
+const pct = (x, d = 1) => (x * 100).toFixed(d) + "%";
+// Axis ticks: one style per axis - all compact (10K) once the axis reaches 10,000.
+const tickFormat = max => max >= 10000 ? (n => n ? nf.format(n / 1000) + "K" : "0") : fmt;
+const LEVEL_NAMES = { high: "High", medium: "Medium", low: "Low", none: "None" };
+
+// ---- small DOM helpers (text always via textContent: data is never HTML) ----
+function el(tag, attrs = {}, text) {
+  const node = tag.startsWith("svg:")
+    ? document.createElementNS(SVG_NS, tag.slice(4))
+    : document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function table(headers, rows, numericCols = []) {
+  const t = el("table");
+  const tr = el("tr");
+  headers.forEach((h, i) => tr.append(el("th", numericCols.includes(i) ? { class: "num" } : {}, h)));
+  t.appendChild(el("thead")).append(tr);  // appendChild returns the child; append returns nothing
+  const body = t.appendChild(el("tbody"));
+  for (const r of rows) {
+    const row = body.appendChild(el("tr"));
+    r.forEach((v, i) => row.append(el("td", numericCols.includes(i) ? { class: "num" } : {}, v)));
+  }
+  return t;
+}
+
+// ---- tooltip: value first (bold), label second; same on hover and keyboard focus ----
+const tip = document.getElementById("tip");
+function showTip(evt, value, label) {
+  tip.replaceChildren(el("div", { class: "tv-val" }, value), el("div", { class: "tv-sub" }, label));
+  tip.style.display = "block";
+  let x, y;
+  if (evt.type === "focus") {
+    const r = evt.target.getBoundingClientRect(); x = r.right; y = r.top;
+  } else { x = evt.clientX; y = evt.clientY; }
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(x + 14, innerWidth - w - 8) + "px";
+  tip.style.top = Math.max(8, y - h - 10) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function hoverable(hit, value, label) {
+  hit.setAttribute("tabindex", "0");
+  hit.setAttribute("aria-label", label + ": " + value);
+  hit.addEventListener("pointermove", e => showTip(e, value, label));
+  hit.addEventListener("focus", e => showTip(e, value, label));
+  hit.addEventListener("pointerleave", hideTip);
+  hit.addEventListener("blur", hideTip);
+}
+
+// Bar shapes: 4px rounded at the data end, square at the baseline.
+function hBarPath(x0, y, len, h, r = 4) {
+  r = Math.min(r, len, h / 2);
+  if (len <= 0) return "";
+  return `M${x0},${y}H${x0 + len - r}Q${x0 + len},${y} ${x0 + len},${y + r}` +
+         `V${y + h - r}Q${x0 + len},${y + h} ${x0 + len - r},${y + h}H${x0}Z`;
+}
+function vBarPath(x, base, w, len, r = 4) {
+  r = Math.min(r, len, w / 2);
+  if (len <= 0) return "";
+  const top = base - len;
+  return `M${x},${base}V${top + r}Q${x},${top} ${x + r},${top}` +
+         `H${x + w - r}Q${x + w},${top} ${x + w},${top + r}V${base}Z`;
+}
+function textWidth(s, font = "13px system-ui, sans-serif") {
+  const c = textWidth.c || (textWidth.c = document.createElement("canvas").getContext("2d"));
+  c.font = font; return c.measureText(s).width;
+}
+function niceTicks(max, count = 4) {
+  const raw = max / count, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const ticks = [];
+  for (let v = 0; v <= max + 1e-9; v += step) ticks.push(+v.toFixed(10));
+  if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);
+  return ticks;
+}
+
+// ---- horizontal bar chart: one series, categories down the side, value at the tip ----
+function hbars(container, rows, { valueOf, labelOf, valueText, tipText, max }) {
+  const width = container.clientWidth;
+  const labelW = Math.max(...rows.map(r => textWidth(labelOf(r)))) + 12;
+  const valueW = Math.max(...rows.map(r => textWidth(valueText(r)))) + 10;
+  const band = 34, thick = 20, top = 4;
+  const plotW = Math.max(60, width - labelW - valueW);
+  const height = top + rows.length * band;
+  const svg = el("svg:svg", { width, height, role: "img" });
+  const scale = v => (v / max) * plotW;
+  rows.forEach((r, i) => {
+    const y = top + i * band + (band - thick) / 2;
+    const len = scale(valueOf(r));
+    svg.append(el("svg:text", { x: labelW - 12, y: y + thick / 2 + 4, "text-anchor": "end", class: "cat" }, labelOf(r)));
+    const hit = el("svg:rect", { x: labelW, y: top + i * band, width: Math.max(len + valueW, 24), height: band, class: "hit" });
+    svg.append(hit, el("svg:path", { d: hBarPath(labelW, y, Math.max(len, valueOf(r) > 0 ? 1 : 0), thick), class: "bar" }));
+    svg.append(el("svg:text", { x: labelW + len + 6, y: y + thick / 2 + 4, class: "val" }, valueText(r)));
+    hoverable(hit, tipText(r)[0], tipText(r)[1]);
+  });
+  svg.append(el("svg:line", { x1: labelW, x2: labelW, y1: 0, y2: height, class: "baseline" }));
+  container.replaceChildren(svg);
+}
+
+// ---- column chart: x categories along the bottom, y axis with clean ticks ----
+// labelAt "edge" (histogram: a label marks where a bin starts) or "center" (one label per column).
+function columns(container, rows, { valueOf, xLabel, showXLabel, tipText, height = 220, refAt, refText, labelAt = "center" }) {
+  const width = container.clientWidth;
+  const max = Math.max(...rows.map(valueOf));
+  const ticks = niceTicks(max);
+  const yMax = ticks[ticks.length - 1];
+  const tick = tickFormat(yMax);
+  const left = Math.max(...ticks.map(t => textWidth(tick(t), "12px system-ui"))) + 10;
+  const top = 22, bottom = 26, plotH = height - top - bottom, plotW = width - left - 4;
+  const band = plotW / rows.length, w = Math.min(24, band - 2);
+  const svg = el("svg:svg", { width, height, role: "img" });
+  const y = v => top + plotH - (v / yMax) * plotH;
+  for (const t of ticks) {
+    svg.append(el("svg:line", { x1: left, x2: width, y1: y(t), y2: y(t), class: t ? "gridline" : "baseline" }));
+    svg.append(el("svg:text", { x: left - 6, y: y(t) + 4, "text-anchor": "end", class: "tick" }, tick(t)));
+  }
+  rows.forEach((r, i) => {
+    const x = left + i * band + (band - w) / 2;
+    const len = (valueOf(r) / yMax) * plotH;
+    const hit = el("svg:rect", { x: left + i * band, y: top, width: band, height: plotH, class: "hit" });
+    svg.append(hit, el("svg:path", { d: vBarPath(x, top + plotH, w, len), class: "bar" }));
+    if (showXLabel(r, i)) {
+      const lx = labelAt === "edge" ? left + i * band : x + w / 2;
+      svg.append(el("svg:text", { x: lx, y: height - 8, "text-anchor": "middle", class: "tick" }, xLabel(r)));
+    }
+    hoverable(hit, tipText(r)[0], tipText(r)[1]);
+  });
+  if (refAt !== undefined) {
+    const x = left + refAt * band;
+    svg.append(el("svg:line", { x1: x, x2: x, y1: top - 6, y2: top + plotH, class: "ref" }));
+    svg.append(el("svg:text", { x: x + 6, y: top + 4, class: "ref-label" }, refText));
+  }
+  container.replaceChildren(svg);
+}
+
+// ---------------------------------------------------------------- the page ----
+const T = DATA.totals;
+document.getElementById("stamp").textContent =
+  `Data: ${fmt(T.daily_files)} daily files, ${T.first_file} to ${T.latest_file}. ` +
+  `Page built ${DATA.generated_at}.`;
+
+const level = name => DATA.levels.find(l => l.level === name).companies;
+const tiles = [
+  { hero: true, label: "High-risk companies", value: fmt(level("high")),
+    detail: `${pct(level("high") / T.companies)} of companies analysed` },
+  { label: "Medium risk", value: fmt(level("medium")), detail: "2 warning signs" },
+  { label: "Companies analysed", value: fmt(T.companies), detail: "latest accounts per company" },
+  { label: "Company records checked", value: fmt(T.with_profile), detail: "status and filing deadlines" },
+  { label: "Accounts parsed", value: fmt(T.accounts), detail: `from ${fmt(T.daily_files)} daily files` },
+];
+document.getElementById("tiles").replaceChildren(...tiles.map(t => {
+  const d = el("div", { class: "tile" + (t.hero ? " hero" : "") });
+  d.append(el("div", { class: "label" }, t.label), el("div", { class: "value" }, t.value),
+           el("div", { class: "detail" }, t.detail));
+  return d;
+}));
+
+// Chart tables (the same numbers without hovering).
+document.getElementById("table-levels").append(table(["Level", "Companies", "Share"],
+  DATA.levels.map(l => [LEVEL_NAMES[l.level], fmt(l.companies), pct(l.companies / T.companies)]), [1, 2]));
+const flags = DATA.flags.map(f => ({ ...f, share: f.checked ? f.fired / f.checked : 0 }))
+                        .sort((a, b) => b.share - a.share);
+document.getElementById("table-flags").append(table(["Warning sign", "Fired", "Checked", "Share"],
+  flags.map(f => [f.flag, fmt(f.fired), fmt(f.checked), pct(f.share)]), [1, 2, 3]));
+const ratioTotal = DATA.current_ratio.reduce((s, b) => s + b.companies, 0);
+const binLabel = b => b.bin_start >= 10 ? "10+" : `${b.bin_start.toFixed(1)}–${(b.bin_start + 0.5).toFixed(1)}`;
+document.getElementById("table-ratio").append(table(["Current ratio", "Companies", "Share"],
+  DATA.current_ratio.map(b => [binLabel(b), fmt(b.companies), pct(b.companies / ratioTotal)]), [1, 2]));
+document.getElementById("table-daily").append(table(["File date", "Accounts"],
+  DATA.daily.map(d => [d.bulk_date, fmt(d.accounts)]), [1]));
+
+const belowOne = DATA.current_ratio.filter(b => b.bin_start < 1).reduce((s, b) => s + b.companies, 0);
+const dayName = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
+
+function drawCharts() {
+  hbars(document.getElementById("chart-levels"), DATA.levels, {
+    valueOf: l => l.companies, labelOf: l => LEVEL_NAMES[l.level],
+    valueText: l => `${fmt(l.companies)} (${pct(l.companies / T.companies)})`,
+    tipText: l => [fmt(l.companies) + " companies", `${LEVEL_NAMES[l.level]} · ${pct(l.companies / T.companies)} of all`],
+    max: Math.max(...DATA.levels.map(l => l.companies)),
+  });
+  hbars(document.getElementById("chart-flags"), flags, {
+    valueOf: f => f.share, labelOf: f => f.flag, valueText: f => pct(f.share),
+    tipText: f => [pct(f.share), `${f.flag} · ${fmt(f.fired)} of ${fmt(f.checked)} checked`],
+    max: Math.max(...flags.map(f => f.share)),
+  });
+  columns(document.getElementById("chart-ratio"), DATA.current_ratio, {
+    valueOf: b => b.companies,
+    xLabel: b => b.bin_start >= 10 ? "10+" : String(b.bin_start),
+    showXLabel: b => Number.isInteger(b.bin_start),
+    labelAt: "edge",
+    tipText: b => [fmt(b.companies) + " companies", "Current ratio " + binLabel(b)],
+    refAt: DATA.current_ratio.findIndex(b => b.bin_start >= 1),
+    refText: `1.0 — ${pct(belowOne / ratioTotal, 0)} of companies are below`,
+  });
+  columns(document.getElementById("chart-daily"), DATA.daily, {
+    valueOf: d => d.accounts, xLabel: d => dayName(d.bulk_date), showXLabel: () => true,
+    tipText: d => [fmt(d.accounts) + " accounts", "File dated " + dayName(d.bulk_date)],
+    height: 180,
+  });
+}
+drawCharts();
+let resizeTimer;
+addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawCharts, 150); });
+
+// ---- company table: filter, search, show 50 at a time ----
+const PAGE = 50;
+let shown = PAGE;
+const money = v => v === null ? "—" : (v < 0 ? "−£" : "£") + fmt(Math.abs(Math.round(v)));
+document.getElementById("companies-note").textContent =
+  `The ${fmt(Math.min(DATA.companies.length, DATA.table_limit))} riskiest companies: most warning signs first, ` +
+  "then the most fully checked, then the largest net liabilities. Click a company to open its " +
+  "official Companies House page.";
+
+function filtered() {
+  const lvl = document.getElementById("f-level").value;
+  const q = document.getElementById("f-search").value.trim().toLowerCase();
+  return DATA.companies.filter(c =>
+    (lvl === "all" || c.risk_level === lvl) &&
+    (!q || c.company_number.toLowerCase().includes(q) || (c.company_name || "").toLowerCase().includes(q)));
+}
+function renderTable() {
+  const rows = filtered();
+  const body = document.querySelector("#companies tbody");
+  body.replaceChildren(...rows.slice(0, shown).map(c => {
+    const tr = el("tr");
+    const who = el("td");
+    const valid = /^[A-Z0-9]{8}$/.test(c.company_number);
+    const name = c.company_name || "(record not looked up yet)";
+    who.append(valid
+      ? el("a", { href: "https://find-and-update.company-information.service.gov.uk/company/" + c.company_number,
+                  target: "_blank", rel: "noopener noreferrer" }, name)
+      : document.createTextNode(name));
+    who.append(el("div", { class: "num-id" }, c.company_number));
+    tr.append(who,
+      el("td", { class: "level " + c.risk_level }, LEVEL_NAMES[c.risk_level]),
+      el("td", { class: "num" }, `${c.red_flag_count}/${c.flags_known}`),
+      el("td", {}, c.flags_triggered || "—"),
+      el("td", { class: "num" }, money(c.net_assets)),
+      el("td", { class: "num" }, c.current_ratio === null ? "—" : c.current_ratio.toFixed(2)),
+      el("td", { class: "num" }, c.period_end || "—"));
+    return tr;
+  }));
+  document.getElementById("f-count").textContent =
+    `Showing ${fmt(Math.min(shown, rows.length))} of ${fmt(rows.length)}`;
+  document.getElementById("more").hidden = shown >= rows.length;
+}
+for (const id of ["f-level", "f-search"]) {
+  document.getElementById(id).addEventListener("input", () => { shown = PAGE; renderTable(); });
+}
+document.getElementById("more").addEventListener("click", () => { shown += PAGE; renderTable(); });
+renderTable();
+</script>
+</body>
+</html>
