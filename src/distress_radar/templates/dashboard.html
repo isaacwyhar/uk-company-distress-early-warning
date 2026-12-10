@@ -126,6 +126,15 @@ footer { color: var(--ink-soft); font-size: 13px; padding: 8px 0 40px; }
 }
 #tip .tv-val { font-weight: 600; font-size: 15px; }
 #tip .tv-sub { color: var(--ink-soft); }
+.chart .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .dot { fill: var(--series); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
+.chart .crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
+.chart .overlay { fill: transparent; }
+.chart .overlay:focus { outline: none; }
+.chart .overlay:focus-visible { stroke: var(--axis); stroke-width: 1; }
+.multiples { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+@media (max-width: 860px) { .multiples { grid-template-columns: 1fr; } }
+h3.mini { font-size: 14px; margin: 4px 0 4px; }
 </style>
 </head>
 <body>
@@ -140,6 +149,16 @@ footer { color: var(--ink-soft); font-size: 13px; padding: 8px 0 40px; }
 
 <main class="wrap">
   <section class="tiles" id="tiles" aria-label="Key figures"></section>
+
+  <section class="card">
+    <h2>Trend: high- and medium-risk companies over time</h2>
+    <p class="note" id="trend-note"></p>
+    <div class="multiples">
+      <div><h3 class="mini">High risk</h3><div class="chart" id="chart-trend-high"></div></div>
+      <div><h3 class="mini">Medium risk</h3><div class="chart" id="chart-trend-medium"></div></div>
+    </div>
+    <details class="tv"><summary>Show as table</summary><div id="table-trend"></div></details>
+  </section>
 
   <div class="two">
     <section class="card">
@@ -379,6 +398,74 @@ function columns(container, rows, { valueOf, xLabel, showXLabel, tipText, height
   container.replaceChildren(svg);
 }
 
+// ---- line chart over dates: 2px line, end dot + end label, crosshair that snaps ----
+// to the nearest day. Keyboard: focus the chart, then use the left/right arrow keys.
+function lineChart(container, rows, { valueOf, dateOf, tipLabel, height = 200 }) {
+  const width = container.clientWidth;
+  const max = Math.max(1, ...rows.map(valueOf));
+  const ticks = niceTicks(max), yMax = ticks[ticks.length - 1], tick = tickFormat(yMax);
+  const endText = rows.length ? fmt(valueOf(rows[rows.length - 1])) : "";
+  const left = Math.max(...ticks.map(t => textWidth(tick(t), "12px system-ui"))) + 10;
+  const right = textWidth(endText) + 14, top = 14, bottom = 26;
+  const plotW = Math.max(40, width - left - right), plotH = height - top - bottom;
+  const time = r => new Date(dateOf(r) + "T00:00:00Z").getTime();
+  const t0 = rows.length ? time(rows[0]) : 0, t1 = rows.length ? time(rows[rows.length - 1]) : 0;
+  // One day only: put it in the middle rather than on the axis.
+  const x = r => t1 > t0 ? left + ((time(r) - t0) / (t1 - t0)) * plotW : left + plotW / 2;
+  const y = v => top + plotH - (v / yMax) * plotH;
+  const svg = el("svg:svg", { width, height, role: "img" });
+  for (const t of ticks) {
+    svg.append(el("svg:line", { x1: left, x2: left + plotW, y1: y(t), y2: y(t), class: t ? "gridline" : "baseline" }));
+    svg.append(el("svg:text", { x: left - 6, y: y(t) + 4, "text-anchor": "end", class: "tick" }, tick(t)));
+  }
+  // Up to 5 date labels, evenly spread, always including the first and last day.
+  const every = Math.max(1, Math.ceil(rows.length / 5));
+  rows.forEach((r, i) => {
+    if (i % every === 0 || i === rows.length - 1) {
+      if (i !== rows.length - 1 && rows.length - 1 - i < every / 2) return;  // too close to the last label
+      svg.append(el("svg:text", { x: x(r), y: height - 8, "text-anchor": "middle", class: "tick" }, shortDay(dateOf(r))));
+    }
+  });
+  if (rows.length > 1) {
+    svg.append(el("svg:path", { class: "line", d: rows.map((r, i) => (i ? "L" : "M") + x(r) + "," + y(valueOf(r))).join("") }));
+  }
+  if (rows.length) {
+    const last = rows[rows.length - 1];
+    svg.append(el("svg:circle", { class: "dot", cx: x(last), cy: y(valueOf(last)), r: 4 }));
+    svg.append(el("svg:text", { x: x(last) + 8, y: y(valueOf(last)) + 4, class: "val" }, endText));
+    const hair = el("svg:line", { class: "crosshair", y1: top, y2: top + plotH, visibility: "hidden" });
+    const mark = el("svg:circle", { class: "dot", r: 4, visibility: "hidden" });
+    const overlay = el("svg:rect", { class: "overlay", x: left - 8, y: top, width: plotW + 16, height: plotH, tabindex: 0,
+                                     "aria-label": `${tipLabel}: ${endText} on ${dateOf(last)}. Use arrow keys for other days.` });
+    svg.append(hair, mark, overlay);
+    let current = rows.length - 1;
+    const show = (i, evt) => {
+      current = i; const r = rows[i];
+      for (const a of [["x1", x(r)], ["x2", x(r)]]) hair.setAttribute(...a);
+      mark.setAttribute("cx", x(r)); mark.setAttribute("cy", y(valueOf(r)));
+      hair.setAttribute("visibility", "visible"); mark.setAttribute("visibility", "visible");
+      showTip(evt, fmt(valueOf(r)) + " companies", `${tipLabel} · ${dayName(dateOf(r))}`);
+    };
+    const nearest = clientX => {
+      const px = clientX - svg.getBoundingClientRect().left;
+      let best = 0;
+      rows.forEach((r, i) => { if (Math.abs(x(r) - px) < Math.abs(x(rows[best]) - px)) best = i; });
+      return best;
+    };
+    const hide = () => { hair.setAttribute("visibility", "hidden"); mark.setAttribute("visibility", "hidden"); hideTip(); };
+    overlay.addEventListener("pointermove", e => show(nearest(e.clientX), e));
+    overlay.addEventListener("pointerleave", hide);
+    overlay.addEventListener("focus", e => show(current, e));
+    overlay.addEventListener("blur", hide);
+    overlay.addEventListener("keydown", e => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      show(Math.max(0, Math.min(rows.length - 1, current + (e.key === "ArrowRight" ? 1 : -1))), { type: "focus", target: overlay });
+    });
+  }
+  container.replaceChildren(svg);
+}
+
 // ---------------------------------------------------------------- the page ----
 const T = DATA.totals;
 document.getElementById("stamp").textContent =
@@ -386,9 +473,15 @@ document.getElementById("stamp").textContent =
   `Page built ${DATA.generated_at}.`;
 
 const level = name => DATA.levels.find(l => l.level === name).companies;
+const shortDay = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+// Change in high-risk companies since the previous day with saved levels (if any).
+const TR = DATA.trend;
+const highChange = TR.length >= 2
+  ? (d => `${d > 0 ? "+" : d < 0 ? "−" : "±"}${fmt(Math.abs(d))} since ${shortDay(TR[TR.length - 2].day)}`)(TR[TR.length - 1].high - TR[TR.length - 2].high)
+  : null;
 const tiles = [
   { hero: true, label: "High-risk companies", value: fmt(level("high")),
-    detail: `${pct(level("high") / T.companies)} of companies analysed` },
+    detail: `${pct(level("high") / T.companies)} of companies analysed` + (highChange ? ` · ${highChange}` : "") },
   { label: "Medium risk", value: fmt(level("medium")), detail: "2 warning signs" },
   { label: "Companies analysed", value: fmt(T.companies), detail: "latest accounts per company" },
   { label: "Company records checked", value: fmt(T.with_profile), detail: "status and filing deadlines" },
@@ -400,6 +493,15 @@ document.getElementById("tiles").replaceChildren(...tiles.map(t => {
            el("div", { class: "detail" }, t.detail));
   return d;
 }));
+
+document.getElementById("trend-note").textContent = TR.length
+  ? `Companies per level on each day since levels started being saved (${shortDay(TR[0].day)}). ` +
+    "Each chart has its own scale. Counts also rise as new accounts arrive and more company " +
+    "records are checked, so compare them with the companies analysed (see table)." +
+    (TR.length < 7 ? " The history is new: one more point is added every day." : "")
+  : "No daily levels saved yet: the trend appears after the first daily run.";
+document.getElementById("table-trend").append(table(["Day", "High", "Medium", "Low", "None", "Companies"],
+  TR.map(d => [d.day, fmt(d.high), fmt(d.medium), fmt(d.low), fmt(d.none), fmt(d.companies)]), [1, 2, 3, 4, 5]));
 
 // Chart tables (the same numbers without hovering).
 document.getElementById("table-levels").append(table(["Level", "Companies", "Share"],
@@ -419,6 +521,10 @@ const belowOne = DATA.current_ratio.filter(b => b.bin_start < 1).reduce((s, b) =
 const dayName = s => new Date(s + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "2-digit", month: "short", timeZone: "UTC" });
 
 function drawCharts() {
+  lineChart(document.getElementById("chart-trend-high"), TR,
+            { valueOf: d => d.high, dateOf: d => d.day, tipLabel: "High risk" });
+  lineChart(document.getElementById("chart-trend-medium"), TR,
+            { valueOf: d => d.medium, dateOf: d => d.day, tipLabel: "Medium risk" });
   hbars(document.getElementById("chart-levels"), DATA.levels, {
     valueOf: l => l.companies, labelOf: l => LEVEL_NAMES[l.level],
     valueText: l => `${fmt(l.companies)} (${pct(l.companies / T.companies)})`,

@@ -172,7 +172,8 @@ python -m distress_radar.status_changes --record   # also save today's warning l
 
 `python -m distress_radar.dashboard` builds **`site/index.html`**: one self-contained page
 (no server, nothing loaded from other websites) with the key figures, companies per
-early-warning level, how often each warning sign fires, the current-ratio distribution,
+early-warning level, the trend of high- and medium-risk companies over time (from
+`early_warning_history`), how often each warning sign fires, the current-ratio distribution,
 the 500 riskiest companies (searchable, linked to their Companies House pages) and
 accounts per daily file. Every chart has hover details and a "Show as table" view, and the
 page follows the reader's light/dark setting. `site/` is generated, so it is not in git.

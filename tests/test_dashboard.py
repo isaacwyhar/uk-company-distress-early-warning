@@ -82,3 +82,24 @@ def test_build_writes_the_page(tmp_path):
     out = build(db, tmp_path / "site" / "index.html")
     html = out.read_text(encoding="utf-8")
     assert html.startswith("<!DOCTYPE html>") and PLACEHOLDER not in html
+
+
+def test_trend_carries_unchanged_levels_forward(con):
+    # history stores a row only when a level CHANGES (week 3, step 3).
+    rows = [("00000001", date(2026, 12, 9), "medium"), ("00000002", date(2026, 12, 9), "low"),
+            ("00000001", date(2026, 12, 10), "high"),   # 00000002 unchanged -> no row
+            ("00000003", date(2026, 12, 11), "none")]   # a company that appears later
+    for number, day, level in rows:
+        con.execute("INSERT INTO early_warning_history (company_number, snapshot_date, risk_level) "
+                    "VALUES (?, ?, ?)", [number, day, level])
+    trend = {t["day"]: (t["high"], t["medium"], t["low"], t["none"], t["companies"])
+             for t in build_data(con)["trend"]}
+    assert trend == {
+        date(2026, 12, 9): (0, 1, 1, 0, 2),
+        date(2026, 12, 10): (1, 0, 1, 0, 2),    # 00000002 still "low" from Dec 9
+        date(2026, 12, 11): (1, 0, 1, 1, 3),
+    }
+
+
+def test_no_history_yet_gives_an_empty_trend(con):
+    assert build_data(con)["trend"] == []

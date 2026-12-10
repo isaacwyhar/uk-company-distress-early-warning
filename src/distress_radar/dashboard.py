@@ -82,6 +82,34 @@ GROUP BY bulk_date
 ORDER BY bulk_date
 """
 
+# Companies per level on each day the daily run saved warning levels.
+# early_warning_history only stores a row when a company's score CHANGES,
+# so a company's level on day D is its latest row on or before D.
+# (Like a running balance: today's balance = the last movement up to today.)
+TREND_SQL = """
+WITH days AS (
+    SELECT DISTINCT snapshot_date AS day FROM early_warning_history
+),
+level_on_day AS (
+    SELECT d.day, h.risk_level
+    FROM days AS d
+    JOIN early_warning_history AS h ON h.snapshot_date <= d.day
+    QUALIFY ROW_NUMBER() OVER (
+        PARTITION BY d.day, h.company_number ORDER BY h.snapshot_date DESC
+    ) = 1
+)
+SELECT
+    day,
+    count(*) FILTER (WHERE risk_level = 'high')   AS high,
+    count(*) FILTER (WHERE risk_level = 'medium') AS medium,
+    count(*) FILTER (WHERE risk_level = 'low')    AS low,
+    count(*) FILTER (WHERE risk_level = 'none')   AS none,
+    count(*)                                      AS companies
+FROM level_on_day
+GROUP BY day
+ORDER BY day
+"""
+
 COMPANIES_SQL = """
 SELECT
     company_number,
@@ -127,6 +155,7 @@ def build_data(con: duckdb.DuckDBPyConnection, table_rows: int = TABLE_ROWS) -> 
         "flags": flags,
         "current_ratio": _rows(con, CURRENT_RATIO_SQL),
         "daily": _rows(con, DAILY_SQL),
+        "trend": _rows(con, TREND_SQL),
         "companies": _rows(con, COMPANIES_SQL, [table_rows]),
         "table_limit": table_rows,
     }
