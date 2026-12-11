@@ -13,6 +13,9 @@ data/processed/*
 # --- Generated dashboard (built daily by GitHub Actions, not stored in git) ---
 site/
 
+# --- Power BI data files (exported from the database, week 5) ---
+powerbi/data/
+
 # --- Python build / cache files ---
 __pycache__/
 *.pyc
