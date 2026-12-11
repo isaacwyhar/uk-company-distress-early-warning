@@ -1,0 +1,72 @@
+table daily_levels
+	lineageTag: 6cb051a6-378e-4498-ac65-d9d2d83ec857
+
+	column day
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: a2f8181a-0242-45fd-a226-ea413b68bed1
+		summarizeBy: none
+		sourceColumn: day
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column risk_level
+		dataType: string
+		lineageTag: 57a3ab26-739e-431b-8718-281de671a639
+		summarizeBy: none
+		sourceColumn: risk_level
+
+		annotation SummarizationSetBy = Automatic
+
+	column companies
+		dataType: int64
+		formatString: 0
+		lineageTag: 0111b68f-e1bc-4de0-8569-7ca83d416071
+		summarizeBy: sum
+		sourceColumn: companies
+
+		annotation SummarizationSetBy = Automatic
+
+	column day_of_month
+		dataType: int64
+		formatString: 0
+		lineageTag: 522aca81-fe7d-41ad-8bbf-0284cafb8f87
+		summarizeBy: sum
+		sourceColumn: day_of_month
+
+		annotation SummarizationSetBy = Automatic
+
+	column month
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 94638276-8e35-4c36-ae4b-846cd0fa10b8
+		summarizeBy: none
+		sourceColumn: month
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column month_label
+		dataType: string
+		lineageTag: 3044a9b2-3870-4102-9641-b3bb06a29745
+		summarizeBy: none
+		sourceColumn: month_label
+		sortByColumn: month
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	partition daily_levels = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "daily_levels.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

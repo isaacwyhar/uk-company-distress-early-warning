@@ -184,9 +184,20 @@ python -m distress_radar.status_changes --record   # also save today's warning l
 | `status_changes` | status change detected | did warnings come before failures? |
 | `refresh_info` | export (date range, row counts) | "data as of" card |
 
+The daily workflow also publishes these files next to the dashboard
+(`https://isaacwyhar.github.io/uk-company-distress-early-warning/data/<table>.parquet`).
+
+**The report:** open [`powerbi/distress-radar.pbip`](powerbi/distress-radar.pbip) in Power BI
+Desktop (free) and press *Refresh*: it reads the files from the website (one `DataSource`
+parameter), so no Python or local files are needed. It is saved as a Power BI Project, i.e.
+plain text files that git can track; Power BI's local data cache is git-ignored. The dark
+theme is [`powerbi/distress-radar-dark.json`](powerbi/distress-radar-dark.json).
+
+To build the files locally instead:
+
 ```powershell
 python -m distress_radar.backup restore     # latest database into data/processed/
-python -m distress_radar.powerbi_export     # then load powerbi\data\*.parquet in Power BI
+python -m distress_radar.powerbi_export     # writes powerbi\data\*.parquet
 ```
 
 ## Dashboard (week 4)

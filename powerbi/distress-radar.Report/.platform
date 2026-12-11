@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "distress-radar"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "8202f557-6968-4dc7-8f08-d29506bf2cd1"
+  }
+}

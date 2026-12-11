@@ -1,0 +1,159 @@
+{
+  "name": "Distress Radar Dark",
+  "dataColors": [
+    "#338CED",
+    "#E5575F",
+    "#F2994A",
+    "#F2C94C",
+    "#6FA88A",
+    "#9B8AE6",
+    "#4FC1C8",
+    "#B0B0B8"
+  ],
+  "background": "#24242A",
+  "foreground": "#E8E8EC",
+  "tableAccent": "#338CED",
+  "good": "#6FA88A",
+  "neutral": "#F2C94C",
+  "bad": "#E5575F",
+  "maximum": "#E5575F",
+  "center": "#F2C94C",
+  "minimum": "#6FA88A",
+  "textClasses": {
+    "callout": {
+      "fontSize": 42,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#F4F4F6"
+    },
+    "title": {
+      "fontSize": 20,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#E8E8EC"
+    },
+    "header": {
+      "fontSize": 20,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#E8E8EC"
+    },
+    "label": {
+      "fontSize": 18,
+      "fontFace": "Segoe UI",
+      "color": "#B8B8C0"
+    }
+  },
+  "visualStyles": {
+    "*": {
+      "*": {
+        "background": [
+          {
+            "show": true,
+            "color": {
+              "solid": {
+                "color": "#24242A"
+              }
+            },
+            "transparency": 0
+          }
+        ],
+        "border": [
+          {
+            "show": false
+          }
+        ],
+        "dropShadow": [
+          {
+            "show": false
+          }
+        ],
+        "title": [
+          {
+            "fontColor": {
+              "solid": {
+                "color": "#E8E8EC"
+              }
+            },
+            "fontSize": 20
+          }
+        ],
+        "categoryAxis": [
+          {
+            "labelColor": {
+              "solid": {
+                "color": "#B8B8C0"
+              }
+            },
+            "gridlineColor": {
+              "solid": {
+                "color": "#3A3A42"
+              }
+            },
+            "fontSize": 18
+          }
+        ],
+        "valueAxis": [
+          {
+            "labelColor": {
+              "solid": {
+                "color": "#B8B8C0"
+              }
+            },
+            "gridlineColor": {
+              "solid": {
+                "color": "#3A3A42"
+              }
+            },
+            "fontSize": 18
+          }
+        ],
+        "labels": [
+          {
+            "color": {
+              "solid": {
+                "color": "#E8E8EC"
+              }
+            },
+            "fontSize": 16
+          }
+        ]
+      }
+    },
+    "page": {
+      "*": {
+        "background": [
+          {
+            "color": {
+              "solid": {
+                "color": "#16161A"
+              }
+            },
+            "transparency": 0
+          }
+        ],
+        "outspace": [
+          {
+            "color": {
+              "solid": {
+                "color": "#16161A"
+              }
+            },
+            "transparency": 0
+          }
+        ]
+      }
+    },
+    "cardVisual": {
+      "*": {
+        "label": [
+          {
+            "fontSize": 20
+          }
+        ],
+        "value": [
+          {
+            "fontSize": 42
+          }
+        ]
+      }
+    }
+  }
+}

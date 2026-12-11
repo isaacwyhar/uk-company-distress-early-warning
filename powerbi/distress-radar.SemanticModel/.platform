@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "distress-radar"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "77874663-606b-436d-9c51-bfdbb4413595"
+  }
+}

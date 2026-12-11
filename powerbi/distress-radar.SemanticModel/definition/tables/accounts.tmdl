@@ -1,0 +1,182 @@
+table accounts
+	lineageTag: 82355a76-8ebd-48bc-8ec2-4cb7f97e76b0
+
+	column company_number
+		dataType: string
+		lineageTag: 6b6a58fb-8c8f-4c14-bd48-30f68631cfa3
+		summarizeBy: none
+		sourceColumn: company_number
+
+		annotation SummarizationSetBy = Automatic
+
+	column file_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: ab36d160-962c-4aa2-8146-ff72c74a658a
+		summarizeBy: none
+		sourceColumn: file_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column period_start
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 4815010f-1318-4a23-87d6-545af610dd33
+		summarizeBy: none
+		sourceColumn: period_start
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column period_end
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 3330020f-c2b6-4f8d-8233-bf9312ada421
+		summarizeBy: none
+		sourceColumn: period_end
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column total_assets
+		dataType: double
+		lineageTag: c7e654a5-f9e9-4877-bbed-72ba7cc95135
+		summarizeBy: sum
+		sourceColumn: total_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column current_assets
+		dataType: double
+		lineageTag: 78100ade-ade0-4e91-bba7-f2adf5ab4b13
+		summarizeBy: sum
+		sourceColumn: current_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column creditors_within_one_year
+		dataType: double
+		lineageTag: 22ddeaec-d77d-443c-acae-728d8fbc9012
+		summarizeBy: sum
+		sourceColumn: creditors_within_one_year
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_current_assets
+		dataType: double
+		lineageTag: f8492467-6795-42a3-8e91-ed8c3b63d16f
+		summarizeBy: sum
+		sourceColumn: net_current_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_assets
+		dataType: double
+		lineageTag: a12dc172-b6ec-4918-a7b5-770057be51a2
+		summarizeBy: sum
+		sourceColumn: net_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_assets_prior
+		dataType: double
+		lineageTag: 6d3b54c6-b658-4958-9cea-74db43e6ca4e
+		summarizeBy: sum
+		sourceColumn: net_assets_prior
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column cash
+		dataType: double
+		lineageTag: 97279357-a4e8-4474-93b1-afa926f8d7d5
+		summarizeBy: sum
+		sourceColumn: cash
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column current_ratio
+		dataType: double
+		lineageTag: 5113302d-ef9a-4a9e-ad85-211829bc9788
+		summarizeBy: sum
+		sourceColumn: current_ratio
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column cash_ratio
+		dataType: double
+		lineageTag: 6edbaa77-8f34-48e4-a78c-9827d6694de6
+		summarizeBy: sum
+		sourceColumn: cash_ratio
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column short_term_debt_to_assets
+		dataType: double
+		lineageTag: 5fdd2142-9711-4bd6-8d9a-3a0d689e567a
+		summarizeBy: sum
+		sourceColumn: short_term_debt_to_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_assets_change_pct
+		dataType: double
+		lineageTag: d08c609e-425b-4bc5-b448-1935db3a7acc
+		summarizeBy: sum
+		sourceColumn: net_assets_change_pct
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column is_net_liabilities
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: d31fe0dc-8ab8-4357-87cd-cdcc9216c7ce
+		summarizeBy: none
+		sourceColumn: is_net_liabilities
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_net_current_liabilities
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 6a72df3a-70af-446a-8d8b-bb2bf98b368f
+		summarizeBy: none
+		sourceColumn: is_net_current_liabilities
+
+		annotation SummarizationSetBy = Automatic
+
+	partition accounts = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "accounts.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

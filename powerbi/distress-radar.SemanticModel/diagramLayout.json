@@ -1,0 +1,113 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    {
+      "ordinal": 0,
+      "scrollPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "nodes": [
+        {
+          "location": {
+            "x": 0,
+            "y": 0
+          },
+          "nodeIndex": "companies",
+          "nodeLineageTag": "5ac82147-6515-43f0-a6e3-5a556d7a0749",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 6
+        },
+        {
+          "location": {
+            "x": 303.05987919039023,
+            "y": 23.544556646952628
+          },
+          "nodeIndex": "risk_levels",
+          "nodeLineageTag": "66eefdaf-4a36-449e-acb2-692a022b2238",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 1
+        },
+        {
+          "location": {
+            "x": 593.78689537523371,
+            "y": 17.486088439922582
+          },
+          "nodeIndex": "refresh_info",
+          "nodeLineageTag": "93039d8f-8e50-49ea-bffc-ff4b3b4d3ec2",
+          "size": {
+            "height": 200,
+            "width": 234
+          },
+          "zIndex": 2
+        },
+        {
+          "location": {
+            "x": 852,
+            "y": 0
+          },
+          "nodeIndex": "accounts",
+          "nodeLineageTag": "82355a76-8ebd-48bc-8ec2-4cb7f97e76b0",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 4
+        },
+        {
+          "location": {
+            "x": 1151.3828047461423,
+            "y": 1.0168643948847134
+          },
+          "nodeIndex": "warning_signs",
+          "nodeLineageTag": "ad03cbf9-825c-4e86-86fa-2ade815032dd",
+          "size": {
+            "height": 200,
+            "width": 234
+          },
+          "zIndex": 5
+        },
+        {
+          "location": {
+            "x": 1429.0624001519336,
+            "y": 73.999999999999986
+          },
+          "nodeIndex": "daily_levels",
+          "nodeLineageTag": "6cb051a6-378e-4498-ac65-d9d2d83ec857",
+          "size": {
+            "height": 152,
+            "width": 234
+          },
+          "zIndex": 3
+        },
+        {
+          "location": {
+            "x": 1690.4357010461965,
+            "y": 11.978571608687751
+          },
+          "nodeIndex": "status_changes",
+          "nodeLineageTag": "fbcd18a4-9ae6-435a-8bd6-b1ce4805e71b",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 7
+        }
+      ],
+      "name": "All tables",
+      "zoomValue": 89.192590520569553,
+      "pinKeyFieldsToTop": false,
+      "showExtraHeaderInfo": false,
+      "hideKeyFieldsWhenCollapsed": false,
+      "tablesLocked": false
+    }
+  ],
+  "selectedDiagram": "All tables",
+  "defaultDiagram": "All tables"
+}

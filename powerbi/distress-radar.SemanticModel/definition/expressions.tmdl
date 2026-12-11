@@ -1,0 +1,8 @@
+/// Where the Parquet files are read from: the project website, rebuilt every day
+/// by the GitHub workflow (python -m distress_radar.powerbi_export --out site/data).
+/// To use files on your own computer instead, change this to a web or file address.
+expression DataSource = "https://isaacwyhar.github.io/uk-company-distress-early-warning/data/" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 6173ac0e-fc0b-4dc2-a979-accbe321a8a8
+
+	annotation PBI_ResultType = Text
+

@@ -93,6 +93,10 @@ def test_daily_levels_are_one_row_per_day_and_level(con, tmp_path):
         (date(2026, 12, 9), "low"): 0,
         (date(2026, 12, 9), "none"): 1,
     }
+    # Parts for a two-line date axis: day number over "Dec 2026".
+    assert {(r["day_of_month"], r["month"], r["month_label"]) for r in rows} == {
+        (9, date(2026, 12, 1), "Dec 2026")
+    }
 
 
 def test_refresh_info_says_which_data_was_exported(con, tmp_path):

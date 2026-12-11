@@ -1,0 +1,245 @@
+table companies
+	lineageTag: 5ac82147-6515-43f0-a6e3-5a556d7a0749
+
+	measure Companies = COUNTROWS ( companies )
+		formatString: #,0
+		lineageTag: a2bf0f3f-8332-4e53-9ecc-e098e8cf9abe
+
+		annotation PBI_FormatHint = {"isDecimal":true}
+
+	measure 'High-risk companies' = CALCULATE ( [Companies], risk_levels[risk_level] = "high" )
+		formatString: 0
+		lineageTag: b396fcc8-370c-42a3-bb19-35f16eac71b6
+
+	measure 'High-risk %' = DIVIDE ( [High-risk companies], [Companies] )
+		formatString: 0.00%;-0.00%;0.00%
+		lineageTag: d2278a3d-553e-4a2a-8f84-b4f515a7e6ab
+
+	measure 'Data as of' = MAX ( refresh_info[latest_file_date] )
+		formatString: General Date
+		lineageTag: 331f4779-69a6-4c34-b35c-4ed924c86746
+
+	measure 'Companies (text)' = FORMAT ( [Companies], "#,0" )
+		lineageTag: 42546dc6-bc0c-48ab-b754-e5f208e27628
+
+	measure 'Data as of (text)' = FORMAT ( [Data as of], "d mmm yyyy" )
+		lineageTag: 93874717-4961-457c-8f84-ed0631f22543
+
+	column company_number
+		dataType: string
+		lineageTag: 5baca024-004e-4cfc-ab63-6ce44728d425
+		summarizeBy: none
+		sourceColumn: company_number
+
+		annotation SummarizationSetBy = Automatic
+
+	column company_name
+		dataType: string
+		lineageTag: 9184517d-46bd-442a-842d-53038f1a850a
+		summarizeBy: none
+		sourceColumn: company_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column company_status
+		dataType: string
+		lineageTag: 5d3f12c2-8a30-43d2-9ca4-c9693deba850
+		summarizeBy: none
+		sourceColumn: company_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column has_profile
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 517e6729-8ade-4e40-90e7-a8500194983a
+		summarizeBy: none
+		sourceColumn: has_profile
+
+		annotation SummarizationSetBy = Automatic
+
+	column profile_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 1ba47f36-95ed-4513-aff9-0710b41d6970
+		summarizeBy: none
+		sourceColumn: profile_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column risk_level
+		dataType: string
+		lineageTag: aef181ff-deca-4cf3-8a7a-d4dab3ac5b83
+		summarizeBy: none
+		sourceColumn: risk_level
+
+		annotation SummarizationSetBy = Automatic
+
+	column red_flag_count
+		dataType: int64
+		formatString: 0
+		lineageTag: 6cad42a2-ef30-48b7-b62c-3f1f00e6093a
+		summarizeBy: sum
+		sourceColumn: red_flag_count
+
+		annotation SummarizationSetBy = Automatic
+
+	column flags_known
+		dataType: int64
+		formatString: 0
+		lineageTag: c993bdd9-a1fc-46ec-94f3-264e86020165
+		summarizeBy: sum
+		sourceColumn: flags_known
+
+		annotation SummarizationSetBy = Automatic
+
+	column flags_triggered
+		dataType: string
+		lineageTag: 0a33f3ff-d9ad-4c8c-a468-ab5de25cf2d7
+		summarizeBy: none
+		sourceColumn: flags_triggered
+
+		annotation SummarizationSetBy = Automatic
+
+	column latest_period_end
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 6f8f5cbc-08cc-4f33-98d5-9c72cc509e62
+		summarizeBy: none
+		sourceColumn: latest_period_end
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column latest_file_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 64b10fd5-66a3-419d-9c44-ac8e19cc0f26
+		summarizeBy: none
+		sourceColumn: latest_file_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column total_assets
+		dataType: double
+		lineageTag: e3f32a7d-c21c-4ca6-8313-934b65ca42c3
+		summarizeBy: sum
+		sourceColumn: total_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column current_assets
+		dataType: double
+		lineageTag: 5025ab26-8556-4956-9459-45e561a71996
+		summarizeBy: sum
+		sourceColumn: current_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column creditors_within_one_year
+		dataType: double
+		lineageTag: e764875e-8ad7-4a7d-a454-3a9d7d54243f
+		summarizeBy: sum
+		sourceColumn: creditors_within_one_year
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_current_assets
+		dataType: double
+		lineageTag: 2c676ca5-508c-4e00-89ef-065b29a1edd2
+		summarizeBy: sum
+		sourceColumn: net_current_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_assets
+		dataType: double
+		lineageTag: e8455fa3-11d2-43cb-8ac4-ad9ff93a8da2
+		summarizeBy: sum
+		sourceColumn: net_assets
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_assets_prior
+		dataType: double
+		lineageTag: e6b613ec-8e85-4b7d-aebf-4fe39284c043
+		summarizeBy: sum
+		sourceColumn: net_assets_prior
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column cash
+		dataType: double
+		lineageTag: 734c6a16-7daf-4d30-88fe-c85d4aae9a48
+		summarizeBy: sum
+		sourceColumn: cash
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column current_ratio
+		dataType: double
+		lineageTag: eaf47a27-2afe-4fcf-8299-2a011cae38a3
+		summarizeBy: sum
+		sourceColumn: current_ratio
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column cash_ratio
+		dataType: double
+		lineageTag: ac60cbdf-9e41-47c0-b083-e881bada1188
+		summarizeBy: sum
+		sourceColumn: cash_ratio
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column net_assets_change_pct
+		dataType: double
+		lineageTag: 10e43037-5165-4856-aef8-9b2bb9f8c50d
+		summarizeBy: sum
+		sourceColumn: net_assets_change_pct
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column companies_house_url
+		dataType: string
+		lineageTag: d652e8bd-0f11-4ad9-85f1-67d48de4601f
+		summarizeBy: none
+		sourceColumn: companies_house_url
+
+		annotation SummarizationSetBy = Automatic
+
+	partition companies = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "companies.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

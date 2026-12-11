@@ -140,7 +140,16 @@ ORDER BY long.company_number, names.sign_order
 # which is the shape Power BI charts want (level goes in the legend).
 DAILY_LEVELS_SQL = f"""
 WITH trend AS ({TREND_SQL.strip()})
-SELECT day, risk_level, companies
+SELECT
+    day,
+    -- For a two-line date axis in Power BI ("9  10  11" over "Dec 2026"):
+    -- put month_label then day_of_month on the axis and turn off
+    -- "Concatenate labels". month sorts month_label in date order.
+    dayofmonth(day)                     AS day_of_month,
+    date_trunc('month', day)::DATE      AS month,
+    strftime(day, '%b %Y')              AS month_label,
+    risk_level,
+    companies
 FROM (SELECT day, high, medium, low, "none" FROM trend)
 UNPIVOT (companies FOR risk_level IN (high, medium, low, "none"))
 ORDER BY day, risk_level
