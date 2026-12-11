@@ -182,6 +182,11 @@ page follows the reader's light/dark setting. `site/` is generated, so it is not
 python -m distress_radar.dashboard          # then open site\index.html in a browser
 ```
 
+**Live page:** <https://isaacwyhar.github.io/uk-company-distress-early-warning/>. The daily
+workflow rebuilds it after each run on `main` and publishes it to GitHub Pages (a separate
+`publish` job, the only one with Pages rights). If the page cannot be built, the day's data
+is still saved and the site keeps the previous day's page.
+
 ## Charts notebook (week 3)
 
 [`notebooks/01_first_look.ipynb`](notebooks/01_first_look.ipynb) charts what the pipeline
