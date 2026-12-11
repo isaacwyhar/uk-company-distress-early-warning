@@ -86,3 +86,30 @@ def test_keep_alive_only_on_main_and_never_fails_the_run():
     assert keep_alive["continue-on-error"] is True
     # The file name in the API call must match this workflow's real file name.
     assert WORKFLOW.name in keep_alive["run"]
+
+
+def test_dashboard_is_built_after_saving_and_never_fails_the_run():
+    job = load_workflow()["jobs"]["ingest"]
+    steps = job["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
+    build = next(i for i, c in enumerate(names) if c == "python -m distress_radar.dashboard")
+    package = next(i for i, c in enumerate(names) if c.startswith("actions/upload-pages-artifact"))
+    # Today's data is safely saved before the page is built, then packaged.
+    assert save < build < package
+    assert steps[build]["continue-on-error"] is True
+    assert steps[package]["with"]["path"] == "site"
+    assert steps[package]["if"] == "steps.dashboard.outcome == 'success'"
+    assert job["outputs"]["dashboard"] == "${{ steps.dashboard.outcome }}"
+
+
+def test_only_main_publishes_and_only_the_publish_job_gets_pages_rights():
+    jobs = load_workflow()["jobs"]
+    publish = jobs["publish"]
+    assert publish["needs"] == "ingest"
+    assert publish["if"] == "github.ref == 'refs/heads/main' && needs.ingest.outputs.dashboard == 'success'"
+    assert publish["permissions"] == {"pages": "write", "id-token": "write"}
+    assert publish["environment"]["name"] == "github-pages"
+    assert publish["steps"][-1]["uses"].startswith("actions/deploy-pages@")
+    # The data job never gets the Pages rights.
+    assert "permissions" not in jobs["ingest"]

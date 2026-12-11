@@ -5,7 +5,7 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 
 > Portfolio project, built week by week: data collection (week 1), ratios and a
 > rule-based early-warning score (week 2), durable storage, outcome tracking and a
-> first charts notebook (week 3).
+> first charts notebook (week 3), a public dashboard (week 4).
 
 ## Data sources
 
@@ -167,6 +167,25 @@ the riskiest companies), so `detected_on` can be weeks after the real event
 python -m distress_radar.status_changes            # changes by type, latest changes
 python -m distress_radar.status_changes --record   # also save today's warning levels
 ```
+
+## Dashboard (week 4)
+
+`python -m distress_radar.dashboard` builds **`site/index.html`**: one self-contained page
+(no server, nothing loaded from other websites) with the key figures, companies per
+early-warning level, the trend of high- and medium-risk companies over time (from
+`early_warning_history`), how often each warning sign fires, the current-ratio distribution,
+the 500 riskiest companies (searchable, linked to their Companies House pages) and
+accounts per daily file. Every chart has hover details and a "Show as table" view, and the
+page follows the reader's light/dark setting. `site/` is generated, so it is not in git.
+
+```powershell
+python -m distress_radar.dashboard          # then open site\index.html in a browser
+```
+
+**Live page:** <https://isaacwyhar.github.io/uk-company-distress-early-warning/>. The daily
+workflow rebuilds it after each run on `main` and publishes it to GitHub Pages (a separate
+`publish` job, the only one with Pages rights). If the page cannot be built, the day's data
+is still saved and the site keeps the previous day's page.
 
 ## Charts notebook (week 3)
 

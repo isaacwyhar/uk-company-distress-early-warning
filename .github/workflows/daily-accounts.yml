@@ -1,6 +1,7 @@
 # Runs automatically on GitHub's servers every day:
 #   1. the daily accounts ingest (week 1, step 2)
 #   2. company profile lookups for the riskiest companies (week 2, step 4)
+#   3. the public dashboard page on GitHub Pages (week 4, step 3)
 #
 # Important: every run starts on a brand-new, empty machine that is thrown
 # away afterwards. To keep the DuckDB database growing day after day, we
@@ -34,6 +35,9 @@ jobs:
   ingest:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # Tells the "publish" job below whether the dashboard page was built.
+    outputs:
+      dashboard: ${{ steps.dashboard.outcome }}
     env:
       # Read from the repository's Secrets (Settings > Secrets and variables > Actions).
       # The ingest does not need it; the profile lookups do.
@@ -168,3 +172,38 @@ jobs:
           print(f"- Status changes detected so far: {changes:,}")
           print(f"- Of which insolvency (liquidation, administration...): {insolvencies:,}")
           EOF
+
+      - name: Build the dashboard page
+        # Reads the database and writes site/index.html (one self-contained page).
+        # continue-on-error: a page problem must not fail the day's data run;
+        # the website then simply keeps yesterday's page.
+        id: dashboard
+        continue-on-error: true
+        run: python -m distress_radar.dashboard
+
+      - name: Package the dashboard for GitHub Pages
+        # Runs on every branch, so a test run shows the page can be packaged;
+        # only main publishes it (next job).
+        if: steps.dashboard.outcome == 'success'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    # Puts the packaged page live on GitHub Pages:
+    # https://isaacwyhar.github.io/uk-company-distress-early-warning/
+    # A separate job so only this small step gets the Pages permissions.
+    needs: ingest
+    if: github.ref == 'refs/heads/main' && needs.ingest.outputs.dashboard == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write # publish to GitHub Pages
+      id-token: write # prove to Pages that this run comes from this repository
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish the dashboard
+        id: deployment
+        uses: actions/deploy-pages@v5

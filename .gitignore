@@ -10,6 +10,9 @@ data/processed/*
 *.duckdb
 *.duckdb.wal
 
+# --- Generated dashboard (built daily by GitHub Actions, not stored in git) ---
+site/
+
 # --- Python build / cache files ---
 __pycache__/
 *.pyc
