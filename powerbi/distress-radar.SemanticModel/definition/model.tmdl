@@ -1,0 +1,25 @@
+model Model
+	culture: en-US
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: zh-HK
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_QueryOrder = ["companies","risk_levels","refresh_info","accounts","warning_signs","daily_levels","status_changes"]
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table companies
+ref table risk_levels
+ref table refresh_info
+ref table accounts
+ref table warning_signs
+ref table daily_levels
+ref table status_changes
+
+ref cultureInfo en-US
+

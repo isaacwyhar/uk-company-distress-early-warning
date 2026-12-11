@@ -1,0 +1,20 @@
+relationship AutoDetected_a739f9e4-acaf-484c-ac3e-d36d2409c9f0
+	fromColumn: companies.risk_level
+	toColumn: risk_levels.risk_level
+
+relationship AutoDetected_126d9b23-ba74-4bc4-ae4f-c6bccaefc399
+	fromColumn: accounts.company_number
+	toColumn: companies.company_number
+
+relationship AutoDetected_c5e4ef45-79f4-4e3d-80c0-6e0a7086c367
+	fromColumn: warning_signs.company_number
+	toColumn: companies.company_number
+
+relationship AutoDetected_9d42b345-bab4-4c38-aaa7-6a820fe4038b
+	fromColumn: daily_levels.risk_level
+	toColumn: risk_levels.risk_level
+
+relationship 8536e2bc-2614-aed2-5533-ed8dcbb50c29
+	fromColumn: status_changes.company_number
+	toColumn: companies.company_number
+

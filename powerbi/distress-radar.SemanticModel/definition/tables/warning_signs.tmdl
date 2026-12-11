@@ -1,0 +1,55 @@
+table warning_signs
+	lineageTag: ad03cbf9-825c-4e86-86fa-2ade815032dd
+
+	column company_number
+		dataType: string
+		lineageTag: 6329538c-d79a-4b7a-821e-5c841fb4ae01
+		summarizeBy: none
+		sourceColumn: company_number
+
+		annotation SummarizationSetBy = Automatic
+
+	column warning_sign
+		dataType: string
+		lineageTag: 3226d0d8-6be4-4c73-9a4c-2fec577686b4
+		summarizeBy: none
+		sourceColumn: warning_sign
+
+		annotation SummarizationSetBy = Automatic
+
+	column sign_order
+		dataType: int64
+		formatString: 0
+		lineageTag: 610441c0-4c21-4a77-8060-fa3946143dbd
+		summarizeBy: sum
+		sourceColumn: sign_order
+
+		annotation SummarizationSetBy = Automatic
+
+	column fired
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: e88e2109-ae45-4c04-84e3-0fed9ad74696
+		summarizeBy: none
+		sourceColumn: fired
+
+		annotation SummarizationSetBy = Automatic
+
+	column result
+		dataType: string
+		lineageTag: 2ac69d99-eec9-4f10-85b7-f447e05ce976
+		summarizeBy: none
+		sourceColumn: result
+
+		annotation SummarizationSetBy = Automatic
+
+	partition warning_signs = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "warning_signs.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

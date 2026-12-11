@@ -1,0 +1,49 @@
+table risk_levels
+	lineageTag: 66eefdaf-4a36-449e-acb2-692a022b2238
+
+	column risk_level
+		dataType: string
+		lineageTag: d1971e9c-72db-4224-9b32-0e60b83fae74
+		summarizeBy: none
+		sourceColumn: risk_level
+
+		annotation SummarizationSetBy = Automatic
+
+	column sort_order
+		dataType: int64
+		formatString: 0
+		lineageTag: dc718034-be0d-4e4c-941c-25e98d7c3594
+		summarizeBy: sum
+		sourceColumn: sort_order
+
+		annotation SummarizationSetBy = Automatic
+
+	column level_name
+		dataType: string
+		lineageTag: 7a8d9d60-4920-4a49-86a7-4f18df0eaced
+		summarizeBy: none
+		sourceColumn: level_name
+		sortByColumn: sort_order
+
+		changedProperty = SortByColumn
+
+		annotation SummarizationSetBy = Automatic
+
+	column rule
+		dataType: string
+		lineageTag: 6295dba8-b8d6-42e4-901a-731c4f94956b
+		summarizeBy: none
+		sourceColumn: rule
+
+		annotation SummarizationSetBy = Automatic
+
+	partition risk_levels = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "risk_levels.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

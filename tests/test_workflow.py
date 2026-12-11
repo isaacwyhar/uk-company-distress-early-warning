@@ -113,3 +113,14 @@ def test_only_main_publishes_and_only_the_publish_job_gets_pages_rights():
     assert publish["steps"][-1]["uses"].startswith("actions/deploy-pages@")
     # The data job never gets the Pages rights.
     assert "permissions" not in jobs["ingest"]
+
+
+def test_power_bi_files_are_published_with_the_page():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    build = names.index("python -m distress_radar.dashboard")
+    export = names.index("python -m distress_radar.powerbi_export --out site/data")
+    package = next(i for i, c in enumerate(names) if c.startswith("actions/upload-pages-artifact"))
+    # Built after the page, inside site/ so it is packaged and published with it.
+    assert build < export < package
+    assert steps[export]["continue-on-error"] is True

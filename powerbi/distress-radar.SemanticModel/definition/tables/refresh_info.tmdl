@@ -1,0 +1,62 @@
+table refresh_info
+	lineageTag: 93039d8f-8e50-49ea-bffc-ff4b3b4d3ec2
+
+	column exported_at
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: d76af161-f63a-414a-a61d-e3fb748651ad
+		summarizeBy: none
+		sourceColumn: exported_at
+
+		annotation SummarizationSetBy = Automatic
+
+	column first_file_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: ccb74a3b-1d10-4e6d-bae0-d46a1ae78897
+		summarizeBy: none
+		sourceColumn: first_file_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column latest_file_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: ab06d2d0-af9b-4a8c-be93-ed4d69aa4c72
+		summarizeBy: none
+		sourceColumn: latest_file_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column daily_files
+		dataType: int64
+		formatString: 0
+		lineageTag: 6bc4f982-f5f9-417f-b595-8760bf5aa6a6
+		summarizeBy: sum
+		sourceColumn: daily_files
+
+		annotation SummarizationSetBy = Automatic
+
+	column accounts
+		dataType: int64
+		formatString: 0
+		lineageTag: 1ceb94e0-f6aa-4ce3-8355-2c331aef0221
+		summarizeBy: sum
+		sourceColumn: accounts
+
+		annotation SummarizationSetBy = Automatic
+
+	partition refresh_info = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "refresh_info.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+

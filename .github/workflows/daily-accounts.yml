@@ -1,7 +1,8 @@
 # Runs automatically on GitHub's servers every day:
 #   1. the daily accounts ingest (week 1, step 2)
 #   2. company profile lookups for the riskiest companies (week 2, step 4)
-#   3. the public dashboard page on GitHub Pages (week 4, step 3)
+#   3. the public dashboard page on GitHub Pages (week 4, step 3),
+#      with the Power BI data files next to it (week 5)
 #
 # Important: every run starts on a brand-new, empty machine that is thrown
 # away afterwards. To keep the DuckDB database growing day after day, we
@@ -180,6 +181,15 @@ jobs:
         id: dashboard
         continue-on-error: true
         run: python -m distress_radar.dashboard
+
+      - name: Add the Power BI data files to the site
+        # The same data as Parquet files, published next to the page
+        # (site/data/*.parquet), so the Power BI report can refresh from the
+        # website instead of a path on one computer. Public data only.
+        # continue-on-error: the page is still published if this fails.
+        if: steps.dashboard.outcome == 'success'
+        continue-on-error: true
+        run: python -m distress_radar.powerbi_export --out site/data
 
       - name: Package the dashboard for GitHub Pages
         # Runs on every branch, so a test run shows the page can be packaged;

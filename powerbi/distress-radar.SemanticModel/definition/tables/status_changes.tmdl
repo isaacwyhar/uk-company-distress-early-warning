@@ -1,0 +1,145 @@
+table status_changes
+	lineageTag: fbcd18a4-9ae6-435a-8bd6-b1ce4805e71b
+
+	column company_number
+		dataType: string
+		lineageTag: fb509b7d-5854-4331-a7a5-f865974f2871
+		summarizeBy: none
+		sourceColumn: company_number
+
+		annotation SummarizationSetBy = Automatic
+
+	column company_name
+		dataType: string
+		lineageTag: 7a548153-b492-412d-ab46-2bc93b1ab213
+		summarizeBy: none
+		sourceColumn: company_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column event_type
+		dataType: string
+		lineageTag: 2ebdb529-ccbe-44fa-a774-b9318d1ee445
+		summarizeBy: none
+		sourceColumn: event_type
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_insolvency_event
+		dataType: boolean
+		formatString: """TRUE"";""TRUE"";""FALSE"""
+		lineageTag: 85fb118f-7a45-47fa-929a-656e49e4aaef
+		summarizeBy: none
+		sourceColumn: is_insolvency_event
+
+		annotation SummarizationSetBy = Automatic
+
+	column last_seen_before
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: eb5c24a4-0470-4fca-a62b-8a9c038188be
+		summarizeBy: none
+		sourceColumn: last_seen_before
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column detected_on
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 03fb2b21-52c4-49cd-8c13-9ef62d6a7ee5
+		summarizeBy: none
+		sourceColumn: detected_on
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column days_between_snapshots
+		dataType: int64
+		formatString: 0
+		lineageTag: a96c84f0-ab46-4105-a2cd-b766e9c769a9
+		summarizeBy: sum
+		sourceColumn: days_between_snapshots
+
+		annotation SummarizationSetBy = Automatic
+
+	column previous_status
+		dataType: string
+		lineageTag: a4e727f3-112b-4b39-8066-bb961ac745f4
+		summarizeBy: none
+		sourceColumn: previous_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column new_status
+		dataType: string
+		lineageTag: b1732862-53b7-4da4-9e64-1f48640d6fa5
+		summarizeBy: none
+		sourceColumn: new_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column previous_status_detail
+		dataType: string
+		lineageTag: 9ddfeefa-4663-412a-a27f-0bae2e629dc8
+		summarizeBy: none
+		sourceColumn: previous_status_detail
+
+		annotation SummarizationSetBy = Automatic
+
+	column new_status_detail
+		dataType: string
+		lineageTag: c8f375aa-2f95-44df-994e-d3dfa464ead3
+		summarizeBy: none
+		sourceColumn: new_status_detail
+
+		annotation SummarizationSetBy = Automatic
+
+	column warning_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 32a54743-f6bd-4baf-90a1-0fe865ec721e
+		summarizeBy: none
+		sourceColumn: warning_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column risk_level_before
+		dataType: string
+		lineageTag: de5fb194-0406-4e7d-8b28-2a9f496a330e
+		summarizeBy: none
+		sourceColumn: risk_level_before
+
+		annotation SummarizationSetBy = Automatic
+
+	column red_flags_before
+		dataType: int64
+		formatString: 0
+		lineageTag: 080bd096-a84f-4aa3-88f8-65031da7fba8
+		summarizeBy: sum
+		sourceColumn: red_flags_before
+
+		annotation SummarizationSetBy = Automatic
+
+	column flags_before
+		dataType: string
+		lineageTag: 7aa84c4c-6811-47c6-898e-7547fc046659
+		summarizeBy: none
+		sourceColumn: flags_before
+
+		annotation SummarizationSetBy = Automatic
+
+	partition status_changes = m
+		mode: import
+		source =
+				let
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "status_changes.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				in
+				    Source
+
+	annotation PBI_ResultType = Table
+
