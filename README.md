@@ -193,6 +193,22 @@ parameter), so no Python or local files are needed. It is saved as a Power BI Pr
 plain text files that git can track; Power BI's local data cache is git-ignored. The dark
 theme is [`powerbi/distress-radar-dark.json`](powerbi/distress-radar-dark.json).
 
+The report has three pages (screenshots from 12 Dec 2026):
+
+**1. Overview:** key figures, companies per warning level, and high-risk companies per day.
+
+![Power BI overview page](docs/powerbi/overview.png)
+
+**2. Warning signs:** how much we know about each sign (Yes / No / Unknown) and how often
+it fires among the companies checked. The warning-level tiles filter the page.
+
+![Power BI warning signs page](docs/powerbi/warning-signs.png)
+
+**3. Companies:** the company list, riskiest first, with the signs fired, key figures and a
+link to each company's Companies House page. Filter by warning level or search by name.
+
+![Power BI companies page](docs/powerbi/companies.png)
+
 To build the files locally instead:
 
 ```powershell

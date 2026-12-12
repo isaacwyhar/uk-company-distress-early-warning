@@ -25,6 +25,10 @@ table companies
 	measure 'Data as of (text)' = FORMAT ( [Data as of], "d mmm yyyy" )
 		lineageTag: 93874717-4961-457c-8f84-ed0631f22543
 
+	/// Text colour for the warning level in the company table.
+	measure 'Level colour' = SWITCH ( SELECTEDVALUE ( risk_levels[risk_level] ), "high", "#E5575F", "medium", "#F2994A", "low", "#F2C94C", "#B8B8C0" )
+		lineageTag: 877d2381-c9f2-4985-ab51-077d93267b07
+
 	column company_number
 		dataType: string
 		lineageTag: 5baca024-004e-4cfc-ab63-6ce44728d425
@@ -60,7 +64,7 @@ table companies
 
 	column profile_date
 		dataType: dateTime
-		formatString: Long Date
+		formatString: d mmm yyyy
 		lineageTag: 1ba47f36-95ed-4513-aff9-0710b41d6970
 		summarizeBy: none
 		sourceColumn: profile_date
@@ -105,7 +109,7 @@ table companies
 
 	column latest_period_end
 		dataType: dateTime
-		formatString: Long Date
+		formatString: d mmm yyyy
 		lineageTag: 6f8f5cbc-08cc-4f33-98d5-9c72cc509e62
 		summarizeBy: none
 		sourceColumn: latest_period_end
@@ -116,7 +120,7 @@ table companies
 
 	column latest_file_date
 		dataType: dateTime
-		formatString: Long Date
+		formatString: d mmm yyyy
 		lineageTag: 64b10fd5-66a3-419d-9c44-ac8e19cc0f26
 		summarizeBy: none
 		sourceColumn: latest_file_date
@@ -127,6 +131,7 @@ table companies
 
 	column total_assets
 		dataType: double
+		formatString: #,0
 		lineageTag: e3f32a7d-c21c-4ca6-8313-934b65ca42c3
 		summarizeBy: sum
 		sourceColumn: total_assets
@@ -137,6 +142,7 @@ table companies
 
 	column current_assets
 		dataType: double
+		formatString: #,0
 		lineageTag: 5025ab26-8556-4956-9459-45e561a71996
 		summarizeBy: sum
 		sourceColumn: current_assets
@@ -147,6 +153,7 @@ table companies
 
 	column creditors_within_one_year
 		dataType: double
+		formatString: #,0
 		lineageTag: e764875e-8ad7-4a7d-a454-3a9d7d54243f
 		summarizeBy: sum
 		sourceColumn: creditors_within_one_year
@@ -157,6 +164,7 @@ table companies
 
 	column net_current_assets
 		dataType: double
+		formatString: #,0
 		lineageTag: 2c676ca5-508c-4e00-89ef-065b29a1edd2
 		summarizeBy: sum
 		sourceColumn: net_current_assets
@@ -167,6 +175,7 @@ table companies
 
 	column net_assets
 		dataType: double
+		formatString: #,0
 		lineageTag: e8455fa3-11d2-43cb-8ac4-ad9ff93a8da2
 		summarizeBy: sum
 		sourceColumn: net_assets
@@ -177,6 +186,7 @@ table companies
 
 	column net_assets_prior
 		dataType: double
+		formatString: #,0
 		lineageTag: e6b613ec-8e85-4b7d-aebf-4fe39284c043
 		summarizeBy: sum
 		sourceColumn: net_assets_prior
@@ -187,6 +197,7 @@ table companies
 
 	column cash
 		dataType: double
+		formatString: #,0
 		lineageTag: 734c6a16-7daf-4d30-88fe-c85d4aae9a48
 		summarizeBy: sum
 		sourceColumn: cash
@@ -197,6 +208,7 @@ table companies
 
 	column current_ratio
 		dataType: double
+		formatString: 0.00
 		lineageTag: eaf47a27-2afe-4fcf-8299-2a011cae38a3
 		summarizeBy: sum
 		sourceColumn: current_ratio
@@ -207,6 +219,7 @@ table companies
 
 	column cash_ratio
 		dataType: double
+		formatString: 0.00
 		lineageTag: ac60cbdf-9e41-47c0-b083-e881bada1188
 		summarizeBy: sum
 		sourceColumn: cash_ratio
@@ -228,8 +241,17 @@ table companies
 	column companies_house_url
 		dataType: string
 		lineageTag: d652e8bd-0f11-4ad9-85f1-67d48de4601f
+		dataCategory: WebUrl
 		summarizeBy: none
 		sourceColumn: companies_house_url
+
+		annotation SummarizationSetBy = Automatic
+
+	column accounts_to
+		dataType: string
+		lineageTag: e3b47044-1ef5-40a2-8129-b27f0c1d480d
+		summarizeBy: none
+		sourceColumn: accounts_to
 
 		annotation SummarizationSetBy = Automatic
 
@@ -237,9 +259,13 @@ table companies
 		mode: import
 		source =
 				let
-				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "companies.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null])
+				    Source = Parquet.Document(Binary.Buffer(Web.Contents(DataSource & "companies.parquet")), [Compression=null, LegacyColumnNameEncoding=false, MaxDepth=null]),
+				    // Company records are looked up 500 a day, riskiest first; until then name and status are unknown.
+				    NotLookedUp = Table.ReplaceValue(Source, null, "Not looked up yet", Replacer.ReplaceValue, {"company_name", "company_status"}),
+				    // Date as English text ("31 Mar 2026") whatever the computer's language setting is.
+				    AccountsTo = Table.AddColumn(NotLookedUp, "accounts_to", each Date.ToText([latest_period_end], [Format="d MMM yyyy", Culture="en-GB"]), type text)
 				in
-				    Source
+				    AccountsTo
 
 	annotation PBI_ResultType = Table
 

@@ -9,7 +9,7 @@ model Model
 
 annotation __PBI_TimeIntelligenceEnabled = 0
 
-annotation PBI_QueryOrder = ["companies","risk_levels","refresh_info","accounts","warning_signs","daily_levels","status_changes"]
+annotation PBI_QueryOrder = ["companies","risk_levels","refresh_info","accounts","warning_signs","daily_levels","status_changes","DataSource"]
 
 annotation PBI_ProTooling = ["DevMode"]
 
