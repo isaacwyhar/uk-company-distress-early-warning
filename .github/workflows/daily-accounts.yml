@@ -83,6 +83,15 @@ jobs:
       - name: Download and parse latest accounts
         run: python -m distress_radar.ingest_accounts
 
+      - name: Fill in company names for older accounts
+        # Rows saved before week 6 have no company name. This re-reads the
+        # names from older daily ZIPs still listed by Companies House; each
+        # day is done once, after that the step finds nothing to do.
+        # continue-on-error: a missing name must never lose the day's data.
+        continue-on-error: true
+        timeout-minutes: 30
+        run: python -m distress_radar.backfill_names
+
       - name: Look up profiles of the riskiest companies
         id: profiles
         # Companies with no profile yet, or one older than 30 days, riskiest first.

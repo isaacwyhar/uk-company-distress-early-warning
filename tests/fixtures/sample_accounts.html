@@ -8,6 +8,8 @@
     - creditors tagged with the "within one year" dimension
     - a director-level Equity fact that must be IGNORED
     - a dash meaning zero (format numdash)
+    - the company name tagged twice: once for a director (must be IGNORED)
+      and once on the cover page, split over two lines
 -->
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:ix="http://www.xbrl.org/2013/inlineXBRL"
@@ -47,6 +49,10 @@
     </xbrli:segment></xbrli:entity>
     <xbrli:period><xbrli:instant>2026-03-31</xbrli:instant></xbrli:period></xbrli:context>
 </ix:resources></ix:header>
+
+<p>Director's company: <ix:nonNumeric name="bus:EntityCurrentLegalOrRegisteredName" contextRef="cy_dir">OTHER HOLDINGS LTD</ix:nonNumeric></p>
+<h1><ix:nonNumeric name="bus:EntityCurrentLegalOrRegisteredName" contextRef="dur">TEST
+    <span>TRADING</span>  LIMITED</ix:nonNumeric></h1>
 
 <table>
   <tr><td>Fixed assets</td>

@@ -41,6 +41,17 @@ def test_identity_and_periods(row):
     assert row["prior_period_end"] == date(2025, 3, 31)
 
 
+def test_company_name_from_the_cover_page(row):
+    # The director's copy has a dimension, so the plain cover-page copy wins;
+    # the line break, the <span> and the double space become single spaces.
+    assert row["company_name"] == "TEST TRADING LIMITED"
+
+
+def test_company_name_missing_is_none():
+    html = FIXTURE.read_bytes().replace(b"EntityCurrentLegalOrRegisteredName", b"SomethingElse")
+    assert parse_ixbrl(html, source_name=FIXTURE.name)["company_name"] is None
+
+
 def test_current_year_figures(row):
     assert row["current_assets"] == Decimal("1200000")
     assert row["total_assets"] == Decimal("1250000")          # 50k fixed + 1,200k current

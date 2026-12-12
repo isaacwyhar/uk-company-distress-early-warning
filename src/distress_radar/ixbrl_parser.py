@@ -43,6 +43,13 @@ CONCEPTS = {
 # The fields we finally store (fixed_assets is only a helper for total assets).
 OUTPUT_FIELDS = ["total_assets", "current_assets", "creditors_within_one_year", "net_assets", "cash"]
 
+# Text facts use <ix:nonNumeric> instead of <ix:nonFraction>. The company's
+# registered name is tagged on the cover page of almost every filing
+# (7,891 of 7,935 files on 7 Nov 2026), e.g.
+#     <ix:nonNumeric name="bus:EntityCurrentLegalOrRegisteredName"
+#                    contextRef="dur">THE HARRINGTON FACTORY COMPANY LIMITED</ix:nonNumeric>
+NAME_CONCEPT = "EntityCurrentLegalOrRegisteredName"
+
 # Formats meaning "this cell shows a dash, i.e. zero".
 ZERO_FORMATS = {"zerodash", "numdash", "fixedzero", "fixed-zero"}
 # Formats where the comma is the decimal point (European style "1.234,56").
@@ -145,16 +152,52 @@ def _dims_ok(field: str, dims: dict) -> bool:
     return says_within_one_year and not contradicts
 
 
+def _company_name(root, contexts: dict) -> str | None:
+    """The registered company name from the cover page, or None if not tagged.
+
+    The name can be tagged more than once (cover page, directors' report...).
+    A copy with dimensions could be about someone else (e.g. the parent
+    company), so a plain, dimension-free copy is preferred. Line breaks and
+    double spaces inside the tag are tidied into single spaces.
+    """
+    found = []
+    for el in root.iter("{*}nonNumeric"):
+        if _local(el.get("name", "")) != NAME_CONCEPT:
+            continue
+        text = " ".join("".join(el.itertext()).split())  # collapse all whitespace
+        if not text:
+            continue
+        ctx = contexts.get(el.get("contextRef")) or {}
+        found.append((text, bool(ctx.get("dims"))))
+    if not found:
+        return None
+    plain = [text for text, has_dims in found if not has_dims]
+    return plain[0] if plain else found[0][0]
+
+
+def _read_xml(content: bytes):
+    """Turn the file's bytes into an XML tree (None if it cannot be read)."""
+    # Downloaded files are untrusted: never fetch anything from the network or
+    # expand XML entities. recover=True tolerates slightly malformed files.
+    parser = etree.XMLParser(recover=True, huge_tree=True,
+                             resolve_entities=False, no_network=True)
+    return etree.fromstring(content, parser=parser)
+
+
+def read_company_name(content: bytes) -> str | None:
+    """Only the company name from one iXBRL file (used to fill in old rows)."""
+    root = _read_xml(content)
+    if root is None:
+        return None
+    return _company_name(root, _read_contexts(root))
+
+
 def parse_ixbrl(content: bytes, source_name: str = "") -> dict | None:
     """Parse one iXBRL file and return one row of balance-sheet data.
 
     Returns None if the file has none of the figures we look for.
     """
-    # Downloaded files are untrusted: never fetch anything from the network or
-    # expand XML entities. recover=True tolerates slightly malformed files.
-    parser = etree.XMLParser(recover=True, huge_tree=True,
-                             resolve_entities=False, no_network=True)
-    root = etree.fromstring(content, parser=parser)
+    root = _read_xml(content)
     if root is None:
         return None
 
@@ -225,6 +268,7 @@ def parse_ixbrl(content: bytes, source_name: str = "") -> dict | None:
 
     row = {
         "company_number": company_number,
+        "company_name": _company_name(root, contexts),
         "period_start": min(starts) if starts else None,
         "period_end": period_end,
         "prior_period_end": prior_end,
