@@ -52,6 +52,7 @@ ACCOUNTS_COLUMNS = {
     "source_file": "VARCHAR PRIMARY KEY",  # one row per filed accounts document
     "bulk_date": "DATE",                   # which daily ZIP it came from
     "company_number": "VARCHAR",           # text, not a number: "SC702592", "00021205"
+    "company_name": "VARCHAR",             # registered name on the cover page (week 6)
     "period_start": "DATE",
     "period_end": "DATE",
     "prior_period_end": "DATE",
@@ -134,6 +135,25 @@ def _upsert(con, table: str, columns: dict, rows: list[dict]) -> int:
 def create_accounts_table(con: duckdb.DuckDBPyConnection) -> None:
     # source_file already carries PRIMARY KEY in its column type.
     _create_table(con, "accounts_balance_sheet", ACCOUNTS_COLUMNS, primary_key=[])
+    _add_missing_columns(con, "accounts_balance_sheet", ACCOUNTS_COLUMNS)
+
+
+def _add_missing_columns(con, table: str, columns: dict) -> None:
+    """Give a table created by an older version any column it lacks.
+
+    CREATE TABLE IF NOT EXISTS leaves an existing table exactly as it is, so
+    the database restored from the backup would never get a new column such
+    as company_name. ALTER TABLE ... ADD COLUMN adds it, empty (NULL) for the
+    rows already there, like inserting a new blank column in Excel.
+    Safe to run every time: columns that already exist are skipped.
+    """
+    existing = {name for (name,) in con.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = ?", [table]
+    ).fetchall()}
+    for name, sql_type in columns.items():
+        if name not in existing:
+            plain_type = sql_type.replace("PRIMARY KEY", "").strip()
+            con.execute(f'ALTER TABLE {table} ADD COLUMN "{name}" {plain_type}')
 
 
 def save_accounts(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:

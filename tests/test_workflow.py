@@ -124,3 +124,13 @@ def test_power_bi_files_are_published_with_the_page():
     # Built after the page, inside site/ so it is packaged and published with it.
     assert build < export < package
     assert steps[export]["continue-on-error"] is True
+
+
+def test_names_are_filled_in_after_the_ingest_and_never_fail_the_run():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    ingest = next(i for i, c in enumerate(names) if "distress_radar.ingest_accounts" in c)
+    backfill = next(i for i, c in enumerate(names) if "distress_radar.backfill_names" in c)
+    save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
+    assert ingest < backfill < save
+    assert steps[backfill]["continue-on-error"] is True

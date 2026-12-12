@@ -22,10 +22,17 @@ QUALIFY ROW_NUMBER() OVER (
 -- profile sheet: every company in the ratios stays, and where no profile
 -- has been fetched yet the profile columns are NULL (VLOOKUP's #N/A).
 -- An INNER JOIN would instead silently DROP those companies.
+--
+-- The company name exists in both sources. The profile's name is preferred
+-- (it is the name today, even after a change of name); the name on the
+-- accounts' cover page fills the gap for companies not looked up yet.
+-- COALESCE(a, b) = "a, or b if a is empty", like Excel's IFERROR fallback.
+-- r.* EXCLUDE (company_name) takes every ratio column except the name, so
+-- the view does not end up with two columns called company_name.
 CREATE OR REPLACE VIEW v_company_risk AS
 SELECT
-    r.*,
-    p.company_name,
+    r.* EXCLUDE (company_name),
+    COALESCE(p.company_name, r.company_name) AS company_name,
     p.company_status,
     p.accounts_overdue,
     p.accounts_next_due,

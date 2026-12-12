@@ -27,6 +27,7 @@ CREATE OR REPLACE MACRO clamp(x, low, high) AS
 CREATE OR REPLACE VIEW v_accounts_ratios AS
 SELECT
     company_number,
+    company_name,          -- as written on the cover page of these accounts
     period_start,
     period_end,
     prior_period_end,

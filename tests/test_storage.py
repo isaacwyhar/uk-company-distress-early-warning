@@ -54,3 +54,28 @@ def test_repair_fixes_numbers_saved_by_the_week_1_parser():
     assert numbers == ["00590962", "00912163", "SC702592"]
     # Running it again changes nothing.
     assert repair_company_numbers(con) == 0
+
+
+def test_company_name_is_saved():
+    con = get_connection(":memory:")
+    save_accounts(con, [{"source_file": "a.html", "company_number": "01234567",
+                         "company_name": "TEST TRADING LIMITED"}])
+    assert con.execute("SELECT company_name FROM accounts_balance_sheet").fetchall() == [
+        ("TEST TRADING LIMITED",)
+    ]
+
+
+def test_old_database_gets_the_new_column():
+    # A table as the week 1-5 versions created it: no company_name column.
+    con = get_connection(":memory:")
+    con.execute("CREATE TABLE accounts_balance_sheet "
+                "(source_file VARCHAR PRIMARY KEY, company_number VARCHAR, cash DECIMAL(20, 2))")
+    con.execute("INSERT INTO accounts_balance_sheet VALUES ('old.html', '00000001', 5)")
+
+    save_accounts(con, [{"source_file": "new.html", "company_number": "00000002",
+                         "company_name": "NEW LTD"}])
+    save_accounts(con, [])  # running again must not fail ("column already exists")
+
+    rows = con.execute("SELECT source_file, company_name, cash FROM accounts_balance_sheet "
+                       "ORDER BY source_file").fetchall()
+    assert rows == [("new.html", "NEW LTD", None), ("old.html", None, 5)]
