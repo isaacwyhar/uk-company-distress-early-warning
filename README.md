@@ -5,13 +5,14 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 
 > Portfolio project, built week by week: data collection (week 1), ratios and a
 > rule-based early-warning score (week 2), durable storage, outcome tracking and a
-> first charts notebook (week 3), a public dashboard (week 4).
+> first charts notebook (week 3), a public dashboard (week 4), a Power BI report
+> (week 5) and company names read from the accounts themselves (week 6).
 
 ## Data sources
 
 | Source | What we take from it |
 |---|---|
-| Accounts Data Product (daily ZIP of iXBRL filings) | Balance-sheet figures: total assets, current assets, creditors due within one year, net assets, cash (current and prior year) |
+| Accounts Data Product (daily ZIP of iXBRL filings) | Balance-sheet figures: total assets, current assets, creditors due within one year, net assets, cash (current and prior year); the registered company name |
 | Companies House REST API | Company status, accounts overdue, confirmation statement overdue |
 
 ## Project layout
@@ -60,11 +61,33 @@ Extraction rules (checked against a real daily file, 2026-11-07):
 | Creditors < 1 year | `Creditors` / `CreditorsDueWithinOneYear` | dimension *WithinOneYear* or *CurrentFinancialInstruments* |
 | Net assets | `NetAssetsLiabilities`, else `Equity` | no dimensions |
 | Cash | `CashBankOnHand`, else `CashCashEquivalents` | micro-entity accounts usually omit cash |
+| Company name | `EntityCurrentLegalOrRegisteredName` (text, `ix:nonNumeric`) | dimension-free copy preferred; tagged in 99.4% of files (week 6) |
 
 Values apply the iXBRL `scale` (10^n) and `sign="-"` attributes.
 Company numbers come from the file name first (8 characters, leading zeros restored).
 Every ingest re-applies this rule to rows already stored, so rows saved by older
 versions of the parser are corrected too.
+
+## Company names (week 6)
+
+The profile API is limited to 500 companies a day, so at first most companies had no
+name. Every filing tags the registered name on its cover page, so the parser now reads
+it too (`company_name` in `accounts_balance_sheet`). `v_company_risk` uses the
+profile's name first (today's name, even after a change of name), else the name from
+the accounts. Company **status** still comes only from the API.
+
+Rows saved before week 6 are filled in by:
+
+```powershell
+python -m distress_radar.backfill_names
+```
+
+It downloads each older daily ZIP again, reads only the names and fills empty rows
+(never overwriting a name). A day is done once; the daily workflow runs this step
+every day and it finds nothing to do afterwards. Companies House lists only about the
+last week of daily ZIPs, so older days (2 and 3 Dec 2026) stay without names. First run
+on main (13 Dec 2026): 88,984 names filled; 104,887 of 129,201 companies (81%) now
+have a name, including every high-risk company.
 
 ## Company profile lookup
 
@@ -193,7 +216,7 @@ parameter), so no Python or local files are needed. It is saved as a Power BI Pr
 plain text files that git can track; Power BI's local data cache is git-ignored. The dark
 theme is [`powerbi/distress-radar-dark.json`](powerbi/distress-radar-dark.json).
 
-The report has three pages (screenshots from 12 Dec 2026):
+The report has three pages (screenshots from 13 Dec 2026):
 
 **1. Overview:** key figures, companies per warning level, and high-risk companies per day.
 
@@ -206,6 +229,8 @@ it fires among the companies checked. The warning-level tiles filter the page.
 
 **3. Companies:** the company list, riskiest first, with the signs fired, key figures and a
 link to each company's Companies House page. Filter by warning level or search by name.
+The screenshot shows the Medium level: names now come from the accounts too (week 6), so
+companies not looked up yet still have a name; only their status waits for the API.
 
 ![Power BI companies page](docs/powerbi/companies.png)
 
@@ -266,7 +291,8 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
 1. install dependencies and run the test suite (stops on failure)
 2. restore the DuckDB database from the previous run (Actions cache; if it is gone,
    the newest `db-backup` Release copy)
-3. download and parse the latest daily accounts ZIP
+3. download and parse the latest daily accounts ZIP, then fill in company names for
+   older days that still lack them (see *Company names*; never fails the run)
 4. look up the profiles of the 500 riskiest companies whose profile is missing or older
    than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
    failed but the day's accounts are still saved; a single failing company is skipped
