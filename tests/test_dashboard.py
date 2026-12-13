@@ -42,6 +42,7 @@ def test_numbers(con):
     data = build_data(con)
     assert data["totals"]["companies"] == 3
     assert data["totals"]["with_profile"] == 1
+    assert data["totals"]["with_status"] == 1   # status from the API profile
     assert {l["level"]: l["companies"] for l in data["levels"]} == {"high": 1, "medium": 1, "low": 0, "none": 1}
     # Listed riskiest first, and only high and medium.
     assert [c["company_number"] for c in data["companies"]] == ["00000001", "00000002"]

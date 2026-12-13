@@ -92,6 +92,16 @@ jobs:
         timeout-minutes: 30
         run: python -m distress_radar.backfill_names
 
+      - name: Load the monthly company snapshot (when a new one is out)
+        # Status and filing deadlines of every company on the register, from
+        # Companies House's free monthly download (~510 MB, a few minutes).
+        # Most days the snapshot in the database is already the newest one
+        # and the step ends at once. continue-on-error: if the download
+        # fails, the API lookups below still run and the day's data is kept.
+        continue-on-error: true
+        timeout-minutes: 30
+        run: python -m distress_radar.company_snapshot
+
       - name: Look up profiles of the riskiest companies
         id: profiles
         # Companies with no profile yet, or one older than 30 days, riskiest first.
@@ -163,6 +173,19 @@ jobs:
           print(f"- Lookup step: {os.environ['PROFILE_STEP']}")
           print(f"- Looked up today: {today:,}")
           print(f"- Companies with a profile: {ever:,}")
+
+          snap_date, snap_rows = con.execute(
+              "SELECT max(snapshot_date), count(*) FROM company_snapshot"
+          ).fetchone()
+          known, by_snapshot, companies = con.execute(
+              "SELECT count(company_status), count(*) FILTER (WHERE status_source = 'snapshot'), "
+              "count(*) FROM v_company_risk"
+          ).fetchone()
+          print("## Monthly company snapshot")
+          print(f"- Snapshot date: {snap_date or 'none loaded yet'}")
+          print(f"- Companies in the snapshot: {snap_rows:,}")
+          print(f"- Our companies with a known status: {known:,} of {companies:,} "
+                f"({by_snapshot:,} from the snapshot, the rest from the API)")
 
           print("## Early-warning levels")
           print("| Risk level | Companies |")
