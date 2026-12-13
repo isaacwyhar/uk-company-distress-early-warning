@@ -12,7 +12,9 @@ Companies House publishes those facts for EVERY company still on the
 register in one free download, the "Free Company Data Product":
     https://download.companieshouse.gov.uk/en_output.html
 It is a set of ZIPs (BasicCompanyData-2026-12-12-part1_7.zip ... part7_7),
-each holding one CSV, about 510 MB in total, refreshed about once a month.
+each holding one CSV, about 510 MB in total. The page says it is refreshed
+monthly, but in December 2026 a new file appeared every day (12 and 13 Dec),
+so the job simply loads whichever snapshot is newest.
 
 When the page lists a snapshot newer than the one in the database, this job
 downloads the parts one at a time, copies the columns we need into a clean

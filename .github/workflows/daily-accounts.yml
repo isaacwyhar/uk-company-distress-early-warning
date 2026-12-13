@@ -94,9 +94,9 @@ jobs:
 
       - name: Load the monthly company snapshot (when a new one is out)
         # Status and filing deadlines of every company on the register, from
-        # Companies House's free monthly download (~510 MB, a few minutes).
-        # Most days the snapshot in the database is already the newest one
-        # and the step ends at once. continue-on-error: if the download
+        # Companies House's free download (~510 MB, about 1.5 minutes). The
+        # page says it is updated monthly, but a new file has appeared daily;
+        # when the database already has the newest one the step ends at once. continue-on-error: if the download
         # fails, the API lookups below still run and the day's data is kept.
         continue-on-error: true
         timeout-minutes: 30

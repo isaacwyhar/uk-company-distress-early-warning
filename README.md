@@ -97,16 +97,19 @@ have a name, including every high-risk company.
 The API answers one company at a time, so only the 500 riskiest companies are looked up
 each day, and three of the seven warning signs (accounts overdue, confirmation statement
 overdue, insolvency status) were unknown for about 95% of companies. Companies House also
-publishes those facts for **every** company on the register, free, about once a month:
+publishes those facts for **every** company on the register, free:
 the [Free Company Data Product](https://download.companieshouse.gov.uk/en_output.html)
-(7 ZIPs, ~510 MB, 5.7 million companies).
+(7 ZIPs, ~510 MB, 5.7 million companies). The page says it is updated monthly, but in
+December 2026 a new file appeared every day (12 and 13 Dec), so the job loads whichever
+is newest.
 
 ```powershell
 python -m distress_radar.company_snapshot
 ```
 
 - Does nothing when the newest snapshot on the page is already loaded, so the daily
-  workflow runs it every day; it only downloads when a new month's snapshot appears.
+  workflow runs it every day; it only downloads when a newer snapshot is listed
+  (in practice daily: about 1.5 minutes on GitHub).
 - Downloads the parts one at a time, keeps only the columns it needs, deletes each ZIP, then replaces
   table `company_snapshot` in one transaction (only the latest snapshot is kept).
 - Maps the snapshot's status wording to the API's codes ("In Administration" →
@@ -133,6 +136,11 @@ Trial on a copy of the 13 Dec 2026 database:
 Cost: the database grows from ~44 MB to ~124 MB (backups ~58 MB compressed); loading
 takes about a minute plus the download. The 16 companies without a status are no longer
 on the register's live list (e.g. dissolved).
+
+Branch trial run on GitHub (13 Dec 2026): snapshot of 13 Dec, 5,696,487 companies,
+downloaded and loaded in 76 seconds; status known for 129,185 of 129,201 companies;
+403 high risk. On the day this goes live the high-risk count jumps (about 135 → 400) in
+the trend charts: that is new information about the same companies, not new distress.
 
 ## Company profile lookup
 
