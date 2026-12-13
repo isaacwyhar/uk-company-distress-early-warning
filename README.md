@@ -6,8 +6,9 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 > Portfolio project, built week by week: data collection (week 1), ratios and a
 > rule-based early-warning score (week 2), durable storage, outcome tracking and a
 > first charts notebook (week 3), a public dashboard (week 4), a Power BI report
-> (week 5), company names read from the accounts themselves (week 6) and the status
-> of every company from Companies House's monthly snapshot (week 7).
+> (week 5), company names read from the accounts themselves (week 6), the status
+> of every company from Companies House's monthly snapshot (week 7) and an eighth
+> warning sign, a proposal to strike the company off (week 8).
 
 ## Data sources
 
@@ -126,7 +127,7 @@ Trial on a copy of the 13 Dec 2026 database:
 | | Before | After |
 |---|---:|---:|
 | Companies with a known status | 6,478 | 129,185 of 129,201 |
-| Average warning signs checked (of 7) | 3.63 | 6.47 |
+| Average warning signs checked (of 7 at the time) | 3.63 | 6.47 |
 | Accounts overdue | 7 | 98 |
 | Confirmation statement overdue | 162 | 2,247 |
 | Insolvency status | 1 | 42 |
@@ -199,7 +200,7 @@ python -m distress_radar.ratios   # (re)create views and print an overview
 ## Early-warning score (week 2)
 
 [`sql/early_warning.sql`](src/distress_radar/sql/early_warning.sql) → view `v_early_warning`,
-one row per company. Seven rule-based flags, each TRUE / FALSE / NULL (unknown):
+one row per company. Eight rule-based flags, each TRUE / FALSE / NULL (unknown):
 
 | Flag | Source | Rule |
 |---|---|---|
@@ -210,6 +211,7 @@ one row per company. Seven rule-based flags, each TRUE / FALSE / NULL (unknown):
 | confirmation statement overdue | profile or snapshot | API flag, or next due date before the snapshot date |
 | accounts overdue | profile or snapshot | API flag, or next due date before the snapshot date |
 | insolvency status | profile or snapshot | liquidation, administration, receivership, CVA, insolvency proceedings |
+| proposal to strike off | profile or snapshot | Companies House proposes to remove the company from the register (week 8) |
 
 The three net-asset flags are mutually exclusive, so one deterioration counts once.
 
@@ -219,6 +221,31 @@ The three net-asset flags are mutually exclusive, so one deterioration counts on
 - `risk_level` – high (≥ 3, or any insolvency status) / medium (2) / low (1) / none
 
 Thresholds are a starting point, to be validated against later liquidations.
+
+### Proposal to strike off (week 8)
+
+When a company does not file, Companies House first sends reminders, then publishes a
+notice that it proposes to strike the company off the register. The company stays
+`active`, so it is not an insolvency status, but the registrar is acting: one step beyond
+"overdue". The status detail `active-proposal-to-strike-off` comes from both the API and
+the snapshot, so the sign is known for every company with a status.
+
+It counts as one ordinary sign (it does not make a company high risk on its own: many
+such companies are dormant shells, and the proposal is often withdrawn once they file).
+It often fires together with an overdue sign, and both count on purpose: the proposal is
+a stronger sign than the delay. On the 13 Dec 2026 database:
+
+| | |
+|---:|---|
+| 1,114 | companies with a proposal to strike off (245 of them also overdue) |
+| 403 → 592 | high risk (189 medium companies moved up) |
+| 17,539 → 17,722 | medium |
+| 29,670 → 29,813 | low |
+| 81,589 → 81,074 | none |
+| 6.47 → 7.47 | average signs checked (now of 8) |
+
+As in week 7, the high-risk trend jumps on the day this goes live: the rule changed, not
+the companies.
 
 ```powershell
 python -m distress_radar.early_warning --top 20
@@ -270,7 +297,8 @@ parameter), so no Python or local files are needed. It is saved as a Power BI Pr
 plain text files that git can track; Power BI's local data cache is git-ignored. The dark
 theme is [`powerbi/distress-radar-dark.json`](powerbi/distress-radar-dark.json).
 
-The report has three pages (screenshots from 13 Dec 2026):
+The report has three pages (screenshots from 13 Dec 2026, before the eighth warning sign;
+it appears on the warning signs page after a refresh):
 
 **1. Overview:** key figures, companies per warning level, and high-risk companies per day.
 

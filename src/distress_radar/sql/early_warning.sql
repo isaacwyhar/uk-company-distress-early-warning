@@ -7,8 +7,8 @@
 --
 -- Every flag is TRUE (warning), FALSE (fine) or NULL (unknown: figure not
 -- disclosed, or profile not fetched yet). Only TRUE adds to the score;
--- flags_known says how many of the 7 we could actually check, so that
--- "1 flag out of 2 checked" is not mistaken for "1 flag out of 7 checked".
+-- flags_known says how many of the 8 we could actually check, so that
+-- "1 flag out of 2 checked" is not mistaken for "1 flag out of 8 checked".
 --
 -- Thresholds are a starting point, not a calibrated model. They can be
 -- tested later against companies that actually enter liquidation.
@@ -38,7 +38,15 @@ WITH flags AS (
         CASE WHEN company_status IS NULL THEN NULL
              ELSE company_status IN ('liquidation', 'receivership', 'administration',
                                      'voluntary-arrangement', 'insolvency-proceedings')
-        END                                            AS flag_insolvency_status
+        END                                            AS flag_insolvency_status,
+        -- Companies House has proposed to strike the company off the register
+        -- (usually for filings not made). Still "active", so it is not an
+        -- insolvency status, but it is the registrar acting, one step beyond
+        -- "overdue". It often comes with an overdue flag; both count, on purpose
+        -- (week 8 decision): the proposal is a stronger sign than the delay.
+        CASE WHEN company_status IS NULL THEN NULL
+             ELSE COALESCE(company_status_detail = 'active-proposal-to-strike-off', FALSE)
+        END                                            AS flag_strike_off_proposal
     FROM v_company_risk
 )
 SELECT
@@ -52,7 +60,8 @@ SELECT
     + COALESCE(flag_net_assets_halved::INT, 0)
     + COALESCE(flag_confirmation_statement_overdue::INT, 0)
     + COALESCE(flag_accounts_overdue::INT, 0)
-    + COALESCE(flag_insolvency_status::INT, 0)        AS red_flag_count,
+    + COALESCE(flag_insolvency_status::INT, 0)
+    + COALESCE(flag_strike_off_proposal::INT, 0)      AS red_flag_count,
 
     -- Coverage: how many flags could be evaluated (not NULL).
       (flag_turned_net_liabilities IS NOT NULL)::INT
@@ -61,7 +70,8 @@ SELECT
     + (flag_net_assets_halved IS NOT NULL)::INT
     + (flag_confirmation_statement_overdue IS NOT NULL)::INT
     + (flag_accounts_overdue IS NOT NULL)::INT
-    + (flag_insolvency_status IS NOT NULL)::INT       AS flags_known,
+    + (flag_insolvency_status IS NOT NULL)::INT
+    + (flag_strike_off_proposal IS NOT NULL)::INT     AS flags_known,
 
     -- Human-readable list of the flags that fired, for explaining a score.
     -- CONCAT_WS skips NULLs, and CASE without ELSE gives NULL when FALSE.
@@ -72,7 +82,8 @@ SELECT
         CASE WHEN flag_net_assets_halved              THEN 'net assets halved' END,
         CASE WHEN flag_confirmation_statement_overdue THEN 'confirmation statement overdue' END,
         CASE WHEN flag_accounts_overdue               THEN 'accounts overdue' END,
-        CASE WHEN flag_insolvency_status              THEN 'insolvency status' END
+        CASE WHEN flag_insolvency_status              THEN 'insolvency status' END,
+        CASE WHEN flag_strike_off_proposal            THEN 'proposal to strike off' END
     )                                                 AS flags_triggered,
 
     -- Simple bands for filtering and charts. A formal insolvency status is
