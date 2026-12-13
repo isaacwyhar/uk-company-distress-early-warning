@@ -139,7 +139,7 @@ def con(tmp_path):
     snap = make_zip(tmp_path / "s.zip", [
         line("ONE LTD", "00000001", "Liquidation", "31/12/2026", "01/01/2027"),
         line("TWO LTD", "00000002", "Active", "30/11/2026", "01/12/2026"),    # both overdue
-        line("THREE LTD", "00000003", "Active", "30/11/2026", "01/01/2027"),  # filed after
+        line("THREE LTD", "00000003", "Active - Proposal to Strike off", "30/11/2026", "01/01/2027"),  # filed after
         line("OTHER LTD", "00000099", "Active", "30/11/2026", "01/01/2027"),  # no accounts
     ])
     build_table(con, date(2026, 12, 12), _clean_csv(tmp_path, snap))
@@ -182,6 +182,17 @@ def test_snapshot_fills_the_status_of_companies_never_looked_up(con):
 def test_accounts_filed_after_the_snapshot_are_not_overdue(con):
     # Company 3's accounts reached us on 20 Dec, after the 12 Dec snapshot.
     assert risk(con, "00000003")[1] is False
+
+
+def test_proposal_to_strike_off_in_the_snapshot_is_a_warning_sign(con):
+    row = con.execute(
+        "SELECT company_status, company_status_detail, flag_strike_off_proposal, flags_triggered "
+        "FROM v_early_warning WHERE company_number = '00000003'").fetchall()[0]
+    assert row[:3] == ("active", "active-proposal-to-strike-off", True)
+    assert "proposal to strike off" in row[3]
+    # A plain active company in the snapshot: checked, and fine.
+    assert con.execute("SELECT flag_strike_off_proposal FROM v_early_warning "
+                       "WHERE company_number = '00000002'").fetchall() == [(False,)]
 
 
 def test_the_newer_source_wins(con):
