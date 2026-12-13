@@ -297,8 +297,7 @@ parameter), so no Python or local files are needed. It is saved as a Power BI Pr
 plain text files that git can track; Power BI's local data cache is git-ignored. The dark
 theme is [`powerbi/distress-radar-dark.json`](powerbi/distress-radar-dark.json).
 
-The report has three pages (screenshots from 13 Dec 2026, before the eighth warning sign;
-it appears on the warning signs page after a refresh):
+The report has three pages (screenshots from 13 Dec 2026, with all eight warning signs):
 
 **1. Overview:** key figures, companies per warning level, and high-risk companies per day.
 
