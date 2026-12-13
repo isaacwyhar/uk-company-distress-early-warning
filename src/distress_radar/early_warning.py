@@ -18,6 +18,7 @@ SELECT
     risk_level,
     count(*)                                  AS companies,
     count(*) FILTER (WHERE has_profile)       AS with_profile,
+    count(company_status)                     AS with_status,
     round(avg(flags_known), 1)                AS avg_flags_checked
 FROM v_early_warning
 GROUP BY risk_level

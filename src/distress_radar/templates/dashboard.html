@@ -171,7 +171,8 @@ h3.mini { font-size: 14px; margin: 4px 0 4px; }
     <section class="card">
       <h2>How often each warning sign fires</h2>
       <p class="note">Share of the companies where the sign could be checked.
-        Filing signs are only known for companies whose record has been looked up.</p>
+        Filing signs come from the company record: the Companies House snapshot of every company
+        or, for the riskiest companies, a daily lookup.</p>
       <div class="chart" id="chart-flags"></div>
       <details class="tv"><summary>Show as table</summary><div id="table-flags"></div></details>
     </section>
@@ -233,9 +234,10 @@ h3.mini { font-size: 14px; margin: 4px 0 4px; }
           a formal insolvency status (liquidation, administration, receivership...).</li>
       </ul></dd>
       <dt>Unknown is not the same as fine</dt>
-      <dd>A sign that cannot be checked (a figure not disclosed, or a record not looked up
-        yet) does not add to the score. Company records are looked up 500 a day, riskiest
-        first, and refreshed every 30 days.</dd>
+      <dd>A sign that cannot be checked (a figure not disclosed, or no company record yet)
+        does not add to the score. Company records come from Companies House's free
+        snapshot of every company on the register; in addition, the 500 riskiest companies are
+        looked up each day and refreshed every 30 days. The more recent of the two is used.</dd>
       <dt>Not yet validated</dt>
       <dd>The rules are a transparent starting point, not a calibrated model. Each
         company's level is saved daily, so it can later be compared with what actually
@@ -484,7 +486,7 @@ const tiles = [
     detail: `${pct(level("high") / T.companies)} of companies analysed` + (highChange ? ` · ${highChange}` : "") },
   { label: "Medium risk", value: fmt(level("medium")), detail: "2 warning signs" },
   { label: "Companies analysed", value: fmt(T.companies), detail: "latest accounts per company" },
-  { label: "Company records checked", value: fmt(T.with_profile), detail: "status and filing deadlines" },
+  { label: "Company status known", value: fmt(T.with_status), detail: "status and filing deadlines" },
   { label: "Accounts parsed", value: fmt(T.accounts), detail: `from ${fmt(T.daily_files)} daily files` },
 ];
 document.getElementById("tiles").replaceChildren(...tiles.map(t => {
@@ -497,7 +499,7 @@ document.getElementById("tiles").replaceChildren(...tiles.map(t => {
 document.getElementById("trend-note").textContent = TR.length
   ? `Companies per level on each day since levels started being saved (${shortDay(TR[0].day)}). ` +
     "Each chart has its own scale. Counts also rise as new accounts arrive and more company " +
-    "records are checked, so compare them with the companies analysed (see table)." +
+    "records become known, so compare them with the companies analysed (see table)." +
     (TR.length < 7 ? " The history is new: one more point is added every day." : "")
   : "No daily levels saved yet: the trend appears after the first daily run.";
 document.getElementById("table-trend").append(table(["Day", "High", "Medium", "Low", "None", "Companies"],
@@ -578,7 +580,7 @@ function renderTable() {
     const tr = el("tr");
     const who = el("td");
     const valid = /^[A-Z0-9]{8}$/.test(c.company_number);
-    const name = c.company_name || "(record not looked up yet)";
+    const name = c.company_name || "(name not known yet)";
     who.append(valid
       ? el("a", { href: "https://find-and-update.company-information.service.gov.uk/company/" + c.company_number,
                   target: "_blank", rel: "noopener noreferrer" }, name)

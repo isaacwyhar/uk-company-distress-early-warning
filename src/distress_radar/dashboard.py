@@ -47,7 +47,8 @@ SELECT
     (SELECT min(bulk_date) FROM accounts_balance_sheet)           AS first_file,
     (SELECT max(bulk_date) FROM accounts_balance_sheet)           AS latest_file,
     count(*)                                                      AS companies,
-    count(*) FILTER (WHERE has_profile)                           AS with_profile
+    count(*) FILTER (WHERE has_profile)                           AS with_profile,
+    count(company_status)                                         AS with_status
 FROM v_early_warning
 """
 

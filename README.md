@@ -6,14 +6,16 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 > Portfolio project, built week by week: data collection (week 1), ratios and a
 > rule-based early-warning score (week 2), durable storage, outcome tracking and a
 > first charts notebook (week 3), a public dashboard (week 4), a Power BI report
-> (week 5) and company names read from the accounts themselves (week 6).
+> (week 5), company names read from the accounts themselves (week 6) and the status
+> of every company from Companies House's monthly snapshot (week 7).
 
 ## Data sources
 
 | Source | What we take from it |
 |---|---|
 | Accounts Data Product (daily ZIP of iXBRL filings) | Balance-sheet figures: total assets, current assets, creditors due within one year, net assets, cash (current and prior year); the registered company name |
-| Companies House REST API | Company status, accounts overdue, confirmation statement overdue |
+| Free Company Data Product (monthly snapshot of every company on the register) | Company status, accounts and confirmation statement due dates, outstanding charges, incorporation date, first SIC code |
+| Companies House REST API | Company status, accounts overdue, confirmation statement overdue (riskiest companies, daily) |
 
 ## Project layout
 
@@ -74,7 +76,8 @@ The profile API is limited to 500 companies a day, so at first most companies ha
 name. Every filing tags the registered name on its cover page, so the parser now reads
 it too (`company_name` in `accounts_balance_sheet`). `v_company_risk` uses the
 profile's name first (today's name, even after a change of name), else the name from
-the accounts. Company **status** still comes only from the API.
+the accounts. Company **status** comes from the API or, since week 7, the monthly
+snapshot (see below).
 
 Rows saved before week 6 are filled in by:
 
@@ -88,6 +91,56 @@ every day and it finds nothing to do afterwards. Companies House lists only abou
 last week of daily ZIPs, so older days (2 and 3 Dec 2026) stay without names. First run
 on main (13 Dec 2026): 88,984 names filled; 104,887 of 129,201 companies (81%) now
 have a name, including every high-risk company.
+
+## Monthly company snapshot (week 7)
+
+The API answers one company at a time, so only the 500 riskiest companies are looked up
+each day, and three of the seven warning signs (accounts overdue, confirmation statement
+overdue, insolvency status) were unknown for about 95% of companies. Companies House also
+publishes those facts for **every** company on the register, free:
+the [Free Company Data Product](https://download.companieshouse.gov.uk/en_output.html)
+(7 ZIPs, ~510 MB, 5.7 million companies). The page says it is updated monthly, but in
+December 2026 a new file appeared every day (12 and 13 Dec), so the job loads whichever
+is newest.
+
+```powershell
+python -m distress_radar.company_snapshot
+```
+
+- Does nothing when the newest snapshot on the page is already loaded, so the daily
+  workflow runs it every day; it only downloads when a newer snapshot is listed
+  (in practice daily: about 1.5 minutes on GitHub).
+- Downloads the parts one at a time, keeps only the columns it needs, deletes each ZIP, then replaces
+  table `company_snapshot` in one transaction (only the latest snapshot is kept).
+- Maps the snapshot's status wording to the API's codes ("In Administration" →
+  `administration`, "Active - Proposal to Strike off" → `active` with detail
+  `active-proposal-to-strike-off`).
+- One record in the 12 Dec 2026 file is split over two lines; the reader joins it back.
+
+`v_latest_status` takes, for each company, the **more recent** of its API profile and the
+snapshot (the API wins a tie). Overdue is judged on the snapshot's date; a company whose
+accounts reached us after that date is not counted as overdue.
+
+Trial on a copy of the 13 Dec 2026 database:
+
+| | Before | After |
+|---|---:|---:|
+| Companies with a known status | 6,478 | 129,185 of 129,201 |
+| Average warning signs checked (of 7) | 3.63 | 6.47 |
+| Accounts overdue | 7 | 98 |
+| Confirmation statement overdue | 162 | 2,247 |
+| Insolvency status | 1 | 42 |
+| High risk | 135 | 398 |
+| Medium risk | 17,177 | 17,530 |
+
+Cost: the database grows from ~44 MB to ~124 MB (backups ~58 MB compressed); loading
+takes about a minute plus the download. The 16 companies without a status are no longer
+on the register's live list (e.g. dissolved).
+
+Branch trial run on GitHub (13 Dec 2026): snapshot of 13 Dec, 5,696,487 companies,
+downloaded and loaded in 76 seconds; status known for 129,185 of 129,201 companies;
+403 high risk. On the day this goes live the high-risk count jumps (about 135 → 400) in
+the trend charts: that is new information about the same companies, not new distress.
 
 ## Company profile lookup
 
@@ -129,9 +182,10 @@ Division by zero and undisclosed figures give `NULL` (unknown), never 0.
 averages and models; `NULL` stays `NULL`.
 
 `v_company_risk` (in [`sql/company_risk.sql`](src/distress_radar/sql/company_risk.sql)) joins the
-latest ratios with each company's latest profile snapshot (status, accounts / confirmation
-statement overdue). It is a LEFT JOIN: companies without a fetched profile stay, with
-`has_profile = FALSE`.
+latest ratios with each company's latest status (status, accounts / confirmation
+statement overdue) from the API profile or the monthly snapshot, whichever is newer
+(`status_source`). It is a LEFT JOIN: companies without a status stay, with NULLs;
+`has_profile = FALSE` means not looked up in the API yet.
 
 ```powershell
 python -m distress_radar.company_profile --from-db 300              # 300 riskiest: no profile, or one older than 30 days
@@ -153,9 +207,9 @@ one row per company. Seven rule-based flags, each TRUE / FALSE / NULL (unknown):
 | net liabilities | accounts | < 0, and not just turned |
 | net assets halved | accounts | still ≥ 0, but fell ≥ 50% |
 | current ratio < 1 | accounts | current assets < creditors < 1 year |
-| confirmation statement overdue | profile | API flag |
-| accounts overdue | profile | API flag |
-| insolvency status | profile | liquidation, administration, receivership, CVA, insolvency proceedings |
+| confirmation statement overdue | profile or snapshot | API flag, or next due date before the snapshot date |
+| accounts overdue | profile or snapshot | API flag, or next due date before the snapshot date |
+| insolvency status | profile or snapshot | liquidation, administration, receivership, CVA, insolvency proceedings |
 
 The three net-asset flags are mutually exclusive, so one deterioration counts once.
 
@@ -292,7 +346,9 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
 2. restore the DuckDB database from the previous run (Actions cache; if it is gone,
    the newest `db-backup` Release copy)
 3. download and parse the latest daily accounts ZIP, then fill in company names for
-   older days that still lack them (see *Company names*; never fails the run)
+   older days that still lack them (see *Company names*; never fails the run), and load
+   the monthly company snapshot when a new one is out (see *Monthly company snapshot*;
+   never fails the run)
 4. look up the profiles of the 500 riskiest companies whose profile is missing or older
    than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
    failed but the day's accounts are still saved; a single failing company is skipped

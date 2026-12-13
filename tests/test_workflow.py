@@ -134,3 +134,17 @@ def test_names_are_filled_in_after_the_ingest_and_never_fail_the_run():
     save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
     assert ingest < backfill < save
     assert steps[backfill]["continue-on-error"] is True
+
+
+def test_monthly_snapshot_is_loaded_before_the_lookups_and_never_fails_the_run():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    ingest = next(i for i, c in enumerate(names) if "distress_radar.ingest_accounts" in c)
+    snapshot = next(i for i, c in enumerate(names) if "distress_radar.company_snapshot" in c)
+    profiles = next(i for i, c in enumerate(names) if "distress_radar.company_profile" in c)
+    save = next(i for i, c in enumerate(names) if c.startswith("actions/cache/save"))
+    # After the ingest (so new companies are known), before the API lookups
+    # and before the database is saved for the next run.
+    assert ingest < snapshot < profiles < save
+    assert steps[snapshot]["continue-on-error"] is True
+    assert steps[snapshot]["timeout-minutes"] <= 30

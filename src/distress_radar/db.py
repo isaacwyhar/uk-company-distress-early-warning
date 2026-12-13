@@ -106,6 +106,27 @@ WARNING_HISTORY_COLUMNS = {
 }
 
 
+# Facts for every company on the register, from Companies House's free
+# monthly snapshot (week 7, company_snapshot.py). About 5.7 million rows, so
+# only the LATEST snapshot is kept (each load replaces the last one) and only
+# the few columns the warning signs and later analysis need; names come from
+# the accounts and the API instead. No primary key: an index on 5.7 million
+# rows would make the database (and every backup) much bigger.
+COMPANY_SNAPSHOT_COLUMNS = {
+    "snapshot_date": "DATE",
+    "company_number": "VARCHAR",
+    "company_status": "VARCHAR",                   # API-style code: active, liquidation...
+    "company_status_detail": "VARCHAR",            # e.g. active-proposal-to-strike-off
+    "accounts_next_due": "DATE",
+    "last_accounts_made_up_to": "DATE",
+    "accounts_category": "VARCHAR",                # MICRO ENTITY, DORMANT, FULL...
+    "confirmation_statement_next_due": "DATE",
+    "charges_outstanding": "INTEGER",              # mortgages/charges not yet repaid
+    "incorporation_date": "DATE",
+    "sic_code": "VARCHAR",                         # first industry code, e.g. 62020
+}
+
+
 def _create_table(con, table: str, columns: dict, primary_key: list[str]) -> None:
     """CREATE TABLE IF NOT EXISTS, built from a {column: type} dict."""
     column_sql = ",\n    ".join(f'"{name}" {sql_type}' for name, sql_type in columns.items())
@@ -194,6 +215,10 @@ def repair_company_numbers(con: duckdb.DuckDBPyConnection) -> int:
 def create_company_profile_table(con: duckdb.DuckDBPyConnection) -> None:
     _create_table(con, "company_profile", COMPANY_PROFILE_COLUMNS,
                   primary_key=["company_number", "snapshot_date"])
+
+
+def create_snapshot_table(con: duckdb.DuckDBPyConnection) -> None:
+    _create_table(con, "company_snapshot", COMPANY_SNAPSHOT_COLUMNS, primary_key=[])
 
 
 def create_warning_history_table(con: duckdb.DuckDBPyConnection) -> None:
