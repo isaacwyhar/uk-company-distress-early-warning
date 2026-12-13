@@ -159,21 +159,36 @@ class Api:
         response = self.get(API_BASE + path, params=params or None)
         return None if response is None else response.json()
 
-    def download_ixbrl(self, document_url: str) -> bytes | None:
+    def download_ixbrl(self, document_url: str, max_retries: int = 4) -> bytes | None:
         """The iXBRL file of one filing (None if there is none).
 
         The document API answers with a redirect to the file's real location.
         That second request goes WITHOUT the API key: the key is only for
         Companies House, never for another server.
+
+        If the file server drops the connection or has an error, both steps are
+        tried again: the redirect link is short-lived, so a fresh one is asked for.
         """
-        response = self.get(document_url, headers={"Accept": "application/xhtml+xml"})
-        if response is None:
-            return None
-        if response.status_code in (302, 303, 307):
-            file_response = self.session.get(response.headers["Location"], timeout=120)
-            file_response.raise_for_status()
-            return file_response.content
-        return response.content
+        for attempt in range(max_retries + 1):
+            response = self.get(document_url, headers={"Accept": "application/xhtml+xml"})
+            if response is None:
+                return None
+            if response.status_code not in (302, 303, 307):
+                return response.content
+            try:
+                file_response = self.session.get(response.headers["Location"], timeout=120)
+                if file_response.status_code < 500:
+                    file_response.raise_for_status()
+                    return file_response.content
+                problem = f"HTTP {file_response.status_code}"
+            except (requests.ConnectionError, requests.Timeout) as error:
+                problem = type(error).__name__
+            if attempt == max_retries:
+                raise RuntimeError(f"File server still failing after {max_retries} retries: "
+                                   f"{document_url} ({problem})")
+            wait = 10 * (attempt + 1)
+            print(f"  File server: {problem}, waiting {wait}s...")
+            self.sleep(wait)
 
 
 # --- Storage -------------------------------------------------------------------------

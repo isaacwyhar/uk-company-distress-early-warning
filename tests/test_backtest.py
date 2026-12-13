@@ -117,7 +117,10 @@ class FakeSession:
 
     def get(self, url, **kwargs):
         self.calls.append((url, kwargs))
-        return self.responses.pop(0)
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
 
 def make_api(*responses):
@@ -147,6 +150,27 @@ def test_download_follows_redirect_without_the_api_key():
     assert first[1]["auth"] == ("test-key", "")
     assert first[1]["headers"] == {"Accept": "application/xhtml+xml"}
     assert "auth" not in second[1]         # the key never goes to the file server
+
+
+def test_download_retries_when_the_file_server_drops_the_connection():
+    import requests
+    redirect = FakeResponse(302, headers={"Location": "https://files.example/doc"})
+    api, waits = make_api(redirect,
+                          requests.ConnectionError("Remote end closed connection"),
+                          FakeResponse(302, headers={"Location": "https://files.example/doc2"}),
+                          FakeResponse(200, content=b"<html/>"))
+    assert api.download_ixbrl("https://document-api.example/doc/content") == b"<html/>"
+    assert 10 in waits                     # waited before trying again
+    # Asked Companies House for a fresh link, then fetched the new one.
+    assert [url for url, _ in api.session.calls][2:] == [
+        "https://document-api.example/doc/content", "https://files.example/doc2"]
+
+
+def test_download_gives_up_after_repeated_file_server_errors():
+    redirect = FakeResponse(302, headers={"Location": "https://files.example/doc"})
+    api, _ = make_api(redirect, FakeResponse(503), redirect, FakeResponse(503))
+    with pytest.raises(RuntimeError, match="still failing"):
+        api.download_ixbrl("https://document-api.example/doc/content", max_retries=1)
 
 
 # --- Candidate search --------------------------------------------------------------------

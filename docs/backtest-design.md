@@ -1,6 +1,6 @@
 # Back-test design (stage D, draft for review)
 
-Status: **pilot done (section 10), full run pending.** Written 13 Dec 2026.
+Status: **full run done (section 10).** Written 13 Dec 2026.
 
 ## 1. The question
 
@@ -261,8 +261,85 @@ to read anything into that yet.
 companies carry net liabilities for years. The movement signs and the current ratio
 separate them much better.
 
-These are pilot numbers with wide intervals, not results. The full run (about
-1,000 cases) is needed before drawing conclusions.
+These were pilot numbers with wide intervals. The full run below replaces them.
+
+### Full result (13 Dec 2026)
+
+The full run used 1,000 cases and 2,000 controls.
+
+**Cost:** about 14,300 API calls in about 4 hours (17:41 to 21:41 UTC).
+
+| Step | API calls |
+|---|---:|
+| Sampling (2,523 candidates checked, a yield of 40%) | 4,955 |
+| Fetching (about 3.1 calls per company) | about 9,300 |
+
+- **No rate limiting:** the API never answered "too many requests" at one call per
+  second.
+- **One dropped connection:** the file server dropped the connection once, at
+  company 2,750. The download now retries in that case (it asks Companies House
+  for a fresh link first), and the run resumed where it stopped.
+
+**Matching and data quality**
+
+- **Cases:** 711 creditors' voluntary liquidations, 224 compulsory liquidations and
+  65 administrations.
+- **Insolvency dates:** 299 in 2024, 411 in 2025 and 290 in the first half of 2026.
+- **Age and matching:** cases and controls have the same median age, 9 years.
+  Every case has exactly 2 controls, and no company is in both groups.
+- **Balance sheet dates:** 3,205 of the 3,206 parsed accounts have a balance sheet
+  date equal to the filing's made-up date.
+
+**Accounts public at least 3 months before the insolvency** (95% intervals in
+brackets; shares of companies whose accounts could be checked):
+
+| Sign | Cases | Controls | Ratio |
+|---|---:|---:|---:|
+| Turned net liabilities | 9.3% (7.4–11.6), 68/734 | 3.7% (2.9–4.9), 53/1,418 | 2.5× |
+| Net assets halved | 12.6% (10.4–15.2), 90/715 | 7.3% (6.1–8.8), 100/1,365 | 1.7× |
+| Net liabilities | 24.9% (21.9–28.1), 187/752 | 18.3% (16.4–20.4), 264/1,444 | 1.4× |
+| Current ratio below 1 | 45.8% (42.1–49.6), 307/670 | 37.2% (34.5–40.1), 428/1,149 | 1.2× |
+| 2 or more signs | 26.9% (23.8–30.1), 202/752 | 16.4% (14.6–18.4), 237/1,446 | 1.6× |
+| No sign | 40.2% (36.7–43.7), 302/752 | 58.0% (55.4–60.5), 838/1,446 | 0.7× |
+
+**What could be checked** (3-month lead):
+
+| Outcome | Cases | Controls |
+|---|---:|---:|
+| Accounts parsed | 75.2% | 72.3% |
+| No accounts public in time (none in the 30 months before) | 17.4% | 8.5% |
+| Dormant accounts | 2.1% | 12.2% |
+| Paper or PDF only, or no figures found | 5.3% | 6.9% |
+
+**Accounts public at least 12 months before:** the picture is the same, only with
+fewer companies to check (55% of cases and 56% of controls parsed).
+
+- 2 or more signs: 24.1% of cases against 16.0% of controls.
+- Turned net liabilities: 8.2% against 3.5%.
+- No accounts public in time: 38.2% of cases against 26.6% of controls.
+
+**What this means**
+
+1. **The pilot overstated the signs.** For example, net assets halved was 28%
+   against 4% in the pilot and 12.6% against 7.3% in the full run. Fifty cases were
+   too few to judge.
+2. **Every sign separates the groups, and the intervals do not overlap.** But the
+   gaps are modest. Most failing companies (about 73%) show at most one sign, and
+   about 1 in 6 healthy companies shows two or more. The signs rank companies by
+   risk; they do not pick out the ones that will fail.
+3. **"Turned net liabilities" is the strongest single sign** (2.5×). It is also
+   rare, so it catches few cases.
+4. **The signs still work 12 months ahead.** The pilot's opposite result at
+   12 months was noise from 27 cases.
+5. **Missing accounts are a warning sign in their own right.** Failing companies
+   were twice as likely to have no recent accounts on file (17.4% against 8.5%).
+   That supports the overdue-accounts sign and phase 2 (section 9).
+6. **Dormant accounts point the other way.** 12% of controls file dormant accounts
+   against 2% of cases: a dormant company has little to go wrong.
+
+These are case-control ratios, not the chance that a flagged company fails. That
+chance also depends on how rare insolvency is (the base rate), which has to be taken
+from Insolvency Service statistics, checked at the source.
 
 ## 11. Privacy
 
