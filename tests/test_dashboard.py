@@ -12,12 +12,12 @@ from distress_radar.ratios import create_views
 
 BASE = {"bulk_date": date(2026, 12, 2), "period_end": date(2026, 3, 31)}
 ACCOUNTS = [
-    # 3 flags + accounts overdue -> high
+    # turned net liabilities (3) + current ratio (0) + accounts overdue (2) -> high
     {**BASE, "source_file": "1.html", "company_number": "00000001", "current_assets": 50,
      "creditors_within_one_year": 100, "net_assets": -40, "net_assets_prior": 10},
-    # current ratio 0.5 + net liabilities -> medium
+    # net assets halved (2) + current ratio 0.5 (0) -> medium
     {**BASE, "source_file": "2.html", "company_number": "00000002", "current_assets": 50,
-     "creditors_within_one_year": 100, "net_assets": -5, "net_assets_prior": -5},
+     "creditors_within_one_year": 100, "net_assets": 30, "net_assets_prior": 100},
     # healthy -> none; current ratio 25 is grouped into the 10+ bin
     {**BASE, "source_file": "3.html", "company_number": "00000003", "current_assets": 2500,
      "creditors_within_one_year": 100, "net_assets": 100, "net_assets_prior": 90},

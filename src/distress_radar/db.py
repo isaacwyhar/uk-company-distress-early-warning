@@ -101,6 +101,8 @@ WARNING_HISTORY_COLUMNS = {
     "snapshot_date": "DATE",
     "risk_level": "VARCHAR",
     "red_flag_count": "INTEGER",
+    # Added in stage D (weighted signs); NULL in rows saved before that.
+    "risk_points": "INTEGER",
     "flags_known": "INTEGER",
     "flags_triggered": "VARCHAR",
 }
@@ -224,6 +226,7 @@ def create_snapshot_table(con: duckdb.DuckDBPyConnection) -> None:
 def create_warning_history_table(con: duckdb.DuckDBPyConnection) -> None:
     _create_table(con, "early_warning_history", WARNING_HISTORY_COLUMNS,
                   primary_key=["company_number", "snapshot_date"])
+    _add_missing_columns(con, "early_warning_history", WARNING_HISTORY_COLUMNS)
 
 
 def save_company_profiles(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:

@@ -2,9 +2,10 @@
 
 from datetime import date, datetime
 
+import duckdb
 import pytest
 
-from distress_radar.db import get_connection, save_accounts
+from distress_radar.db import create_warning_history_table, get_connection, save_accounts
 from distress_radar.ratios import create_views
 from distress_radar.status_changes import record_warning_levels
 
@@ -97,3 +98,23 @@ def test_recording_twice_on_one_day_does_not_duplicate(con):
     record_warning_levels(con, DEC_2)
     record_warning_levels(con, DEC_2)
     assert con.execute("SELECT count(*) FROM early_warning_history").fetchone()[0] == 3
+
+
+def test_history_saves_the_points(con):
+    record_warning_levels(con, DEC_2)
+    # Company A: turned net liabilities (3) + current ratio below 1 (0).
+    row = con.execute("SELECT risk_level, red_flag_count, risk_points FROM early_warning_history "
+                      "WHERE company_number = '0000000A'").fetchone()
+    assert row == ("medium", 2, 3)
+
+
+def test_history_table_from_before_points_gets_the_new_column():
+    # The database restored from the backup has the history table without
+    # risk_points; opening it must add the column, empty for the old rows.
+    con = duckdb.connect(":memory:")
+    con.execute("CREATE TABLE early_warning_history (company_number VARCHAR, snapshot_date DATE, "
+                "risk_level VARCHAR, red_flag_count INTEGER, flags_known INTEGER, flags_triggered VARCHAR, "
+                "PRIMARY KEY (company_number, snapshot_date))")
+    con.execute("INSERT INTO early_warning_history VALUES ('0000000A', '2026-11-01', 'medium', 2, 4, 'x')")
+    create_warning_history_table(con)
+    assert con.execute("SELECT risk_level, risk_points FROM early_warning_history").fetchall() == [("medium", None)]

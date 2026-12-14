@@ -225,7 +225,8 @@ def test_flags_come_from_the_daily_sql(con):
                  creditors_within_one_year=100, net_assets=30, net_assets_prior=100)
     flags = flags_for(con, ["t2", "t3", "t5"])
     assert flags["00000002"] == {"flag_turned_net_liabilities": True, "flag_net_liabilities": False,
-                                 "flag_net_assets_halved": False, "flag_current_ratio_below_1": True}
+                                 "flag_net_assets_halved": False, "flag_current_ratio_below_1": True,
+                                 "risk_points": 3}
     assert flags["00000003"]["flag_net_liabilities"] is True
     assert flags["00000003"]["flag_turned_net_liabilities"] is False
     assert flags["00000005"]["flag_net_assets_halved"] is True
@@ -249,6 +250,7 @@ def test_evaluate_counts_signs_and_missing_accounts(con):
     rows = {(r["group"], r["measure"]): r for r in evaluate(con, 3)}
     assert rows[("case", "flag_net_liabilities")]["hits"] == 1
     assert rows[("case", "signs on: 2+")]["hits"] == 1          # net liabilities + current ratio
+    assert rows[("case", "points: 2+ (medium)")]["hits"] == 0   # ...but that is only 1 point
     assert rows[("control", "flag_net_liabilities")]["hits"] == 0
     assert rows[("control", "flag_net_liabilities")]["known"] == 1
     assert rows[("control", "coverage: no_recent_accounts")]["hits"] == 1

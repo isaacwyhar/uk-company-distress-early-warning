@@ -9,7 +9,8 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 > (week 5), company names read from the accounts themselves (week 6), the status
 > of every company from Companies House's monthly snapshot (week 7), an eighth
 > warning sign, a proposal to strike the company off (week 8), and a back-test of
-> the accounts signs on 1,000 real insolvencies (stage D).
+> the accounts signs on 1,000 real insolvencies, which now sets how much each sign
+> counts (stage D).
 
 ## Data sources
 
@@ -201,28 +202,32 @@ python -m distress_radar.ratios   # (re)create views and print an overview
 ## Early-warning score (week 2)
 
 [`sql/early_warning.sql`](src/distress_radar/sql/early_warning.sql) → view `v_early_warning`,
-one row per company. Eight rule-based flags, each TRUE / FALSE / NULL (unknown):
+one row per company. Eight rule-based flags, each TRUE / FALSE / NULL (unknown), each
+worth points set from the back-test (stage D, see below):
 
-| Flag | Source | Rule |
-|---|---|---|
-| turned net liabilities | accounts | net assets ≥ 0 last year, < 0 this year |
-| net liabilities | accounts | < 0, and not just turned |
-| net assets halved | accounts | still ≥ 0, but fell ≥ 50% |
-| current ratio < 1 | accounts | current assets < creditors < 1 year |
-| confirmation statement overdue | profile or snapshot | API flag, or next due date before the snapshot date |
-| accounts overdue | profile or snapshot | API flag, or next due date before the snapshot date |
-| insolvency status | profile or snapshot | liquidation, administration, receivership, CVA, insolvency proceedings |
-| proposal to strike off | profile or snapshot | Companies House proposes to remove the company from the register (week 8) |
+| Flag | Source | Rule | Points |
+|---|---|---|---:|
+| turned net liabilities | accounts | net assets ≥ 0 last year, < 0 this year | 3 |
+| net liabilities | accounts | < 0, and not just turned | 1 |
+| net assets halved | accounts | still ≥ 0, but fell ≥ 50% | 2 |
+| current ratio < 1 | accounts | current assets < creditors < 1 year | 0 (shown only) |
+| confirmation statement overdue | profile or snapshot | API flag, or next due date before the snapshot date | 1 |
+| accounts overdue | profile or snapshot | API flag, or next due date before the snapshot date | 2 |
+| insolvency status | profile or snapshot | liquidation, administration, receivership, CVA, insolvency proceedings | 4 |
+| proposal to strike off | profile or snapshot | Companies House proposes to remove the company from the register (week 8) | 1 |
 
 The three net-asset flags are mutually exclusive, so one deterioration counts once.
 
-- `red_flag_count` – flags that are TRUE
+- `risk_points` – points of the flags that are TRUE
+- `red_flag_count` – flags that are TRUE, whatever their points
 - `flags_known` – flags that could be checked (unknown ≠ fine)
 - `flags_triggered` – readable list of the reasons
-- `risk_level` – high (≥ 3, or any insolvency status) / medium (2) / low (1) / none
+- `risk_level` – high (≥ 4 points, so any insolvency status) / medium (2–3) / low (1) / none
 
-Thresholds are a starting point. The back-test below checks the four accounts signs
-against real insolvencies.
+Until stage D every flag counted as one point (high ≥ 3 flags, medium 2, low 1). The
+back-test below showed the signs are not equally strong, so they now carry points;
+confirmation statement overdue and proposal to strike off are not back-tested yet and
+keep one point. `early_warning_history` stores `risk_points` from then on.
 
 ## Back-test: do the signs work? (stage D)
 
@@ -246,6 +251,11 @@ accounts that were public at least 3 months before each insolvency.
   with none.
 - **Missing accounts are a warning in their own right:** failing companies were twice
   as likely to have no recent accounts on the register.
+- **Weighting the signs helps.** Judged together, turned net liabilities is the
+  strongest sign and a current ratio below 1 adds almost nothing once net assets are
+  known. Scored by points, medium or above catches about a third of the failures
+  (against a fifth for "2 or more signs") and its flags are sharper (2.1× against 1.7×).
+  Tested on held-out halves too; see [report section 8](docs/report.md#8-follow-up-weighting-the-signs-14-dec-2026).
 
 The report is in [docs/report.md](docs/report.md), and the method, full tables and
 limits are in [docs/backtest-design.md](docs/backtest-design.md).

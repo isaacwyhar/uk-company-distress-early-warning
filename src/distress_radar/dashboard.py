@@ -117,6 +117,7 @@ SELECT
     company_number,
     company_name,
     risk_level,
+    risk_points,
     red_flag_count,
     flags_known,
     flags_triggered,
@@ -126,8 +127,8 @@ SELECT
     company_status
 FROM v_early_warning
 WHERE risk_level IN ('high', 'medium')
--- Same order as the early-warning report: most flags, best checked, most negative.
-ORDER BY red_flag_count DESC, flags_known DESC, net_assets ASC NULLS LAST, company_number
+-- Same order as the early-warning report: most points, best checked, most negative.
+ORDER BY risk_points DESC, flags_known DESC, net_assets ASC NULLS LAST, company_number
 LIMIT ?
 """
 

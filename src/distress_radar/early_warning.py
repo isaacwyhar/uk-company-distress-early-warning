@@ -30,14 +30,15 @@ TOP_SQL = """
 SELECT
     company_number,
     left(coalesce(company_name, '(profile not fetched)'), 30) AS name,
+    risk_points                                                AS points,
     red_flag_count || '/' || flags_known                       AS flags,
     risk_level,
     flags_triggered
 FROM v_early_warning
 WHERE red_flag_count > 0
--- Most flags first; among equals, the more fully checked company first,
+-- Most points first; among equals, the more fully checked company first,
 -- then the largest negative net assets.
-ORDER BY red_flag_count DESC, flags_known DESC, net_assets ASC NULLS LAST
+ORDER BY risk_points DESC, flags_known DESC, net_assets ASC NULLS LAST
 LIMIT ?
 """
 
