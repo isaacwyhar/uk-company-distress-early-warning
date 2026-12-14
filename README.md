@@ -7,8 +7,9 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 > rule-based early-warning score (week 2), durable storage, outcome tracking and a
 > first charts notebook (week 3), a public dashboard (week 4), a Power BI report
 > (week 5), company names read from the accounts themselves (week 6), the status
-> of every company from Companies House's monthly snapshot (week 7) and an eighth
-> warning sign, a proposal to strike the company off (week 8).
+> of every company from Companies House's monthly snapshot (week 7), an eighth
+> warning sign, a proposal to strike the company off (week 8), and a back-test of
+> the accounts signs on 1,000 real insolvencies (stage D).
 
 ## Data sources
 
@@ -16,7 +17,7 @@ free public data from [Companies House](https://www.gov.uk/government/organisati
 |---|---|
 | Accounts Data Product (daily ZIP of iXBRL filings) | Balance-sheet figures: total assets, current assets, creditors due within one year, net assets, cash (current and prior year); the registered company name |
 | Free Company Data Product (monthly snapshot of every company on the register) | Company status, accounts and confirmation statement due dates, outstanding charges, incorporation date, first SIC code |
-| Companies House REST API | Company status, accounts overdue, confirmation statement overdue (riskiest companies, daily) |
+| Companies House REST API | Company status, accounts overdue, confirmation statement overdue (riskiest companies, daily); for the back-test, insolvency cases, filing history and past accounts |
 
 ## Project layout
 
@@ -220,7 +221,38 @@ The three net-asset flags are mutually exclusive, so one deterioration counts on
 - `flags_triggered` – readable list of the reasons
 - `risk_level` – high (≥ 3, or any insolvency status) / medium (2) / low (1) / none
 
-Thresholds are a starting point, to be validated against later liquidations.
+Thresholds are a starting point. The back-test below checks the four accounts signs
+against real insolvencies.
+
+## Back-test: do the signs work? (stage D)
+
+The four accounts signs were tested on 1,000 companies that went insolvent between
+January 2024 and June 2026 and 2,000 similar companies that did not, using the
+accounts that were public at least 3 months before each insolvency.
+
+| Sign | Failed | Survived | Ratio |
+|---|---:|---:|---:|
+| Turned net liabilities | 9.3% | 3.7% | 2.5× |
+| Net assets halved | 12.6% | 7.3% | 1.7× |
+| Net liabilities | 24.9% | 18.3% | 1.4× |
+| Current ratio below 1 | 45.8% | 37.2% | 1.2× |
+| 2 or more signs | 26.9% | 16.4% | 1.6× |
+
+- **The signs work, but modestly.** Every sign separates the two groups beyond
+  chance, and still does with accounts public a year ahead.
+- **The score ranks risk; it does not predict failure.** With about 1 in 200
+  companies entering insolvency each year (Insolvency Service, 12 months to October
+  2026), roughly 1 in 125 companies with two or more signs fails, against 1 in 300
+  with none.
+- **Missing accounts are a warning in their own right:** failing companies were twice
+  as likely to have no recent accounts on the register.
+
+The report is in [docs/report.md](docs/report.md), and the method, full tables and
+limits are in [docs/backtest-design.md](docs/backtest-design.md).
+
+```powershell
+python -m distress_radar.backtest evaluate    # after candidates, sample and fetch
+```
 
 ### Proposal to strike off (week 8)
 
