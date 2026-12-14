@@ -525,9 +525,10 @@ def flags_for(con, transaction_ids: list[str]) -> dict[str, dict]:
     mem = get_connection(":memory:")
     save_accounts(mem, rows)
     create_views(mem)
-    result = mem.execute(f"SELECT company_number, {', '.join(ACCOUNTS_FLAGS)} FROM v_early_warning").fetchall()
+    columns = ACCOUNTS_FLAGS + ["risk_points"]
+    result = mem.execute(f"SELECT company_number, {', '.join(columns)} FROM v_early_warning").fetchall()
     mem.close()
-    return {r[0]: dict(zip(ACCOUNTS_FLAGS, r[1:])) for r in result}
+    return {r[0]: dict(zip(columns, r[1:])) for r in result}
 
 
 def evaluate(con, lead_months: int) -> list[dict]:
@@ -555,6 +556,11 @@ def evaluate(con, lead_months: int) -> list[dict]:
                             ("signs on: 2+", lambda c: c >= 2)):
             table.append({"lead_months": lead_months, "group": grp, "measure": label,
                           "hits": sum(test(c) for c in counts), "known": len(counts)})
+        # The weighted score (stage D). Only the accounts signs exist here, so
+        # 2+ points means "turned net liabilities" or "net assets halved".
+        points = [f["risk_points"] for f in with_flags]
+        table.append({"lead_months": lead_months, "group": grp, "measure": "points: 2+ (medium)",
+                      "hits": sum(p >= 2 for p in points), "known": len(points)})
     for row in table:
         row["share"] = row["hits"] / row["known"] if row["known"] else None
         row["ci"] = wilson_interval(row["hits"], row["known"])

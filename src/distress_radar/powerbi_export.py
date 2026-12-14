@@ -68,10 +68,10 @@ ORDER BY company_number
 
 RISK_LEVELS_SQL = """
 SELECT * FROM (VALUES
-    ('high',   1, 'High',   '3 or more warning signs, or an insolvency status'),
-    ('medium', 2, 'Medium', '2 warning signs'),
-    ('low',    3, 'Low',    '1 warning sign'),
-    ('none',   4, 'None',   'no warning sign among those that could be checked')
+    ('high',   1, 'High',   '4 or more points, or an insolvency status'),
+    ('medium', 2, 'Medium', '2 or 3 points'),
+    ('low',    3, 'Low',    '1 point'),
+    ('none',   4, 'None',   'no points among the signs that could be checked')
 ) AS t(risk_level, sort_order, level_name, rule)
 """
 

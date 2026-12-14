@@ -24,6 +24,9 @@ failed.
 - **In real terms:** about 1 in 200 companies enters insolvency each year. Among
   companies with two or more signs, roughly 1 in 125 does; among companies with
   none, roughly 1 in 300.
+- **Follow-up:** the score now gives each sign points by its strength (section 8).
+  That catches about a third of the failures at medium or above, against a fifth
+  before, with sharper flags.
 
 ## 1. The question
 
@@ -138,8 +141,8 @@ forecast.
    uses analytical review: to decide where to look first, not to reach a
    conclusion. A "high risk" company still most likely survives the year.
 2. **The signs are not equally strong.** Turned net liabilities (2.5×) is worth
-   about twice as much as a current ratio below 1 (1.2×), yet the score counts each
-   as one point. Weighting the signs by this evidence is the natural next step.
+   about twice as much as a current ratio below 1 (1.2×), yet the score counted each
+   as one point. The score now weights them by this evidence (section 8).
 3. **Missing accounts deserve weight.** A company with no recent accounts on the
    register was twice as likely to fail. The live score already has an "accounts
    overdue" sign, and this result supports it. It has not been back-tested
@@ -179,3 +182,71 @@ python -m distress_radar.backtest evaluate            # the tables in this repor
 Every step can be stopped and resumed. The sample is random, so a new run gives
 slightly different numbers. The seed (2026) is fixed to keep runs repeatable on
 the same candidate lists.
+
+## 8. Follow-up: weighting the signs (14 Dec 2026)
+
+Point 2 of section 5 said the signs are not equally strong. The live score now
+gives each sign **points** based on this back-test, instead of one point each.
+
+**How the points were set.** One model (a logistic regression) looked at all
+3,000 companies at once, with the accounts that were public 3 months before the
+reference date. Looking at the signs together matters: a company with net
+liabilities usually also has a current ratio below 1, so counting both double
+counts one problem. The model gives each sign's own effect on the odds of failing,
+with the others held equal. One point is about 1.5 times higher odds:
+
+| Sign | Odds, others held equal (95% range) | Points |
+|---|---:|---:|
+| Turned net liabilities | 3.2× (2.1–4.7) | 3 |
+| Net assets halved | 2.1× (1.6–2.9) | 2 |
+| No recent accounts (→ "accounts overdue") | 2.4× (1.9–3.1) | 2 |
+| Net liabilities | 1.7× (1.3–2.2) | 1 |
+| Current ratio below 1 | 1.1× (0.9–1.4) | 0 |
+
+- **Current ratio below 1 now scores nothing.** On its own it looked useful (1.2×),
+  but almost all of that came from the net-asset signs it travels with. Once net
+  assets are known it adds nothing clear. It is still shown, as context.
+- **Accounts overdue gets 2 points.** The back-test could not see the overdue flag
+  itself (it needs past company records), so "no recent accounts on the register"
+  stands in for it. That is close to "accounts overdue by some months".
+- **Three signs keep their old weight** because they were not tested: confirmation
+  statement overdue (1), proposal to strike off (1), and an insolvency status, which
+  is the event itself (4, enough for "high" on its own).
+- **Levels:** high 4 points or more, medium 2–3, low 1, none 0. One strong sign is
+  now enough for medium.
+- **Dormant accounts** made failure about 5 times less likely (0.2×). They do not
+  get points; they rarely fire any sign anyway.
+
+**Is it better?** Both rules on the same 3,000 companies (no recent accounts
+counted as "accounts overdue" for both):
+
+| Rule | Failed companies flagged | Survivors flagged | Ratio |
+|---|---:|---:|---:|
+| Old: 2 or more signs (medium+) | 20.2% | 11.8% | 1.7× |
+| New: 2 or more points (medium+) | 33.2% | 16.1% | 2.1× |
+
+The new rule catches more of the failures **and** its flags are more telling. With
+the base rate from section 4, about 1 in 100 companies at medium or above fails in
+a year (about 1 in 120 under the old rule). Out of 10,000 companies, the new rule
+flags about 1,600 and catches about 16 of the 49 failures; the old one flagged
+about 1,200 and caught about 10.
+
+**Checking it fairly.** These numbers come from the same companies the points were
+set on, which flatters them. So the points were also set on a random half of the
+matched groups and tested on the other half, 20 times over. On the unseen half the
+new rule caught about 41% of failures at 1.9×, against about 20% at 1.7× for the
+old one. The points barely moved between halves: turned net liabilities came out
+at 3 in 15 of the 20 runs, net assets halved at 2 in 18.
+
+**What changes on the live data** (114,146 companies, 13 Dec 2026 database):
+
+| Old level → new level | Companies | Why |
+|---|---:|---|
+| low → none | 13,409 | current ratio below 1 only |
+| medium → low | 10,556 | net liabilities + current ratio below 1 |
+| low → medium | 6,178 | one strong sign: turned, halved, or accounts overdue |
+| Medium or high, in total | 15,238 → 10,860 | 13.3% → 9.5% of companies |
+
+The daily history keeps the old levels for earlier days, so the trend lines step
+once, on the day the rule changed. Re-run `python -m distress_radar.backtest
+evaluate` to see both rules side by side ("signs on: 2+" and "points: 2+").

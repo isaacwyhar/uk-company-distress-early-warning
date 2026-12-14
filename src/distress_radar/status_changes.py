@@ -21,12 +21,13 @@ from distress_radar.ratios import create_views
 # their latest older row still describes them.
 RECORD_SQL = """
 INSERT INTO early_warning_history
-    (snapshot_date, company_number, risk_level, red_flag_count, flags_known, flags_triggered)
+    (snapshot_date, company_number, risk_level, red_flag_count, risk_points, flags_known, flags_triggered)
 SELECT
     $day,
     w.company_number,
     w.risk_level,
     w.red_flag_count,
+    w.risk_points,
     w.flags_known,
     w.flags_triggered
 FROM v_early_warning AS w
@@ -40,6 +41,7 @@ LEFT JOIN (
 WHERE last.company_number IS NULL
    OR last.risk_level      IS DISTINCT FROM w.risk_level
    OR last.red_flag_count  IS DISTINCT FROM w.red_flag_count
+   OR last.risk_points     IS DISTINCT FROM w.risk_points
    OR last.flags_known     IS DISTINCT FROM w.flags_known
    OR last.flags_triggered IS DISTINCT FROM w.flags_triggered
 """

@@ -3,15 +3,28 @@
 --
 -- Idea: no single number proves distress. Around 1 in 6 small UK companies
 -- show net liabilities, often for years (e.g. funded by a director's loan).
--- What matters is several warning signs AT THE SAME TIME, so we count them.
+-- What matters is several warning signs AT THE SAME TIME, so we add them up.
 --
 -- Every flag is TRUE (warning), FALSE (fine) or NULL (unknown: figure not
 -- disclosed, or profile not fetched yet). Only TRUE adds to the score;
 -- flags_known says how many of the 8 we could actually check, so that
 -- "1 flag out of 2 checked" is not mistaken for "1 flag out of 8 checked".
 --
--- Thresholds are a starting point, not a calibrated model. They can be
--- tested later against companies that actually enter liquidation.
+-- Points per sign (stage D, from the back-test of 1,000 insolvencies; see
+-- docs/report.md section 8). Signs are not equally strong, so each one is
+-- worth points, about 1 point per 1.5 times higher odds of insolvency:
+--   turned net liabilities      3   back-test: odds about 3.2 times higher
+--   net assets halved           2   about 2.1 times
+--   net liabilities             1   about 1.7 times
+--   current ratio below 1       0   about 1.1 times, not clearly above 1 once
+--                                   net assets are known: shown, not scored
+--   accounts overdue            2   "no recent accounts" in the back-test:
+--                                   about 2.4 times (the closest it measured)
+--   confirmation stmt overdue   1   not back-tested yet: kept at 1
+--   proposal to strike off      1   not back-tested yet: kept at 1
+--   insolvency status           4   the event itself: enough for "high" alone
+-- Levels: 4+ points high, 2-3 medium, 1 low, 0 none.
+-- red_flag_count still counts the signs that fired, to explain a score.
 
 CREATE OR REPLACE VIEW v_early_warning AS
 WITH flags AS (
@@ -52,8 +65,20 @@ WITH flags AS (
 SELECT
     *,
 
-    -- Score: how many flags are TRUE. COALESCE(x, 0) treats unknown as 0
-    -- for the sum only; it does not pretend the flag was checked.
+    -- Score: points per TRUE flag (table at the top). COALESCE(x, 0) treats
+    -- unknown as 0 for the sum only; it does not pretend the flag was checked.
+      3 * COALESCE(flag_turned_net_liabilities::INT, 0)
+    + 2 * COALESCE(flag_net_assets_halved::INT, 0)
+    + 1 * COALESCE(flag_net_liabilities::INT, 0)
+    + 0 * COALESCE(flag_current_ratio_below_1::INT, 0)
+    + 2 * COALESCE(flag_accounts_overdue::INT, 0)
+    + 1 * COALESCE(flag_confirmation_statement_overdue::INT, 0)
+    + 1 * COALESCE(flag_strike_off_proposal::INT, 0)
+    -- A formal insolvency status is already the event we want to warn
+    -- about: worth the full "high" threshold on its own.
+    + 4 * COALESCE(flag_insolvency_status::INT, 0)    AS risk_points,
+
+    -- How many signs fired, whatever their points (for explaining a score).
       COALESCE(flag_turned_net_liabilities::INT, 0)
     + COALESCE(flag_net_liabilities::INT, 0)
     + COALESCE(flag_current_ratio_below_1::INT, 0)
@@ -86,13 +111,14 @@ SELECT
         CASE WHEN flag_strike_off_proposal            THEN 'proposal to strike off' END
     )                                                 AS flags_triggered,
 
-    -- Simple bands for filtering and charts. A formal insolvency status is
-    -- already the event we want to warn about, so it is always "high".
+    -- Bands for filtering and charts. Medium starts at 2 points: one strong
+    -- sign (turned net liabilities, net assets halved, accounts overdue) or
+    -- two weaker ones. In the back-test "2+ points" caught about twice as
+    -- many failures as the old "2+ signs", at a higher hit rate.
     CASE
-        WHEN flag_insolvency_status                   THEN 'high'
-        WHEN red_flag_count >= 3                      THEN 'high'
-        WHEN red_flag_count = 2                       THEN 'medium'
-        WHEN red_flag_count = 1                       THEN 'low'
+        WHEN risk_points >= 4                         THEN 'high'
+        WHEN risk_points >= 2                         THEN 'medium'
+        WHEN risk_points = 1                          THEN 'low'
         ELSE 'none'
     END                                               AS risk_level
 FROM flags;

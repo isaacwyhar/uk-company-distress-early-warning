@@ -1,6 +1,7 @@
 # Back-test design (stage D, draft for review)
 
-Status: **full run done (section 10).** Written 13 Dec 2026.
+Status: **full run done (section 10).** Written 13 Dec 2026. The signs were then
+weighted by this evidence (14 Dec 2026): see [report.md, section 8](report.md#8-follow-up-weighting-the-signs-14-dec-2026).
 
 ## 1. The question
 
