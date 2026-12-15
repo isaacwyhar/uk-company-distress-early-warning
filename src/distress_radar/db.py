@@ -129,6 +129,27 @@ COMPANY_SNAPSHOT_COLUMNS = {
 }
 
 
+# Filing-history events of the riskier companies (stage D, step 3), from the
+# API's filing history: only the few form types the warning signs use, and
+# only their type, code and date. The history also names directors and owners;
+# those fields are never stored.
+FILING_EVENT_COLUMNS = {
+    "company_number": "VARCHAR",
+    "transaction_id": "VARCHAR PRIMARY KEY",
+    "filing_date": "DATE",                         # when it reached the register
+    "type": "VARCHAR",                             # form code: TM01, MR01, GAZ1...
+    "description": "VARCHAR",                      # fixed code, e.g. gazette-notice-compulsory
+}
+
+# When each company's filing history was last looked up (one row per company),
+# so a company with no recent events is "checked, none" rather than "unknown".
+FILING_CHECK_COLUMNS = {
+    "company_number": "VARCHAR PRIMARY KEY",
+    "checked_on": "DATE",
+    "filings_seen": "INTEGER",                     # items read (newest first, up to 100)
+}
+
+
 def _create_table(con, table: str, columns: dict, primary_key: list[str]) -> None:
     """CREATE TABLE IF NOT EXISTS, built from a {column: type} dict."""
     column_sql = ",\n    ".join(f'"{name}" {sql_type}' for name, sql_type in columns.items())
@@ -227,6 +248,22 @@ def create_warning_history_table(con: duckdb.DuckDBPyConnection) -> None:
     _create_table(con, "early_warning_history", WARNING_HISTORY_COLUMNS,
                   primary_key=["company_number", "snapshot_date"])
     _add_missing_columns(con, "early_warning_history", WARNING_HISTORY_COLUMNS)
+
+
+def create_filing_history_tables(con: duckdb.DuckDBPyConnection) -> None:
+    # The primary keys are part of the column types above.
+    _create_table(con, "filing_event", FILING_EVENT_COLUMNS, primary_key=[])
+    _create_table(con, "filing_history_checked", FILING_CHECK_COLUMNS, primary_key=[])
+
+
+def save_filing_history(con: duckdb.DuckDBPyConnection, company_number: str,
+                        events: list[dict], filings_seen: int, checked_on) -> None:
+    """Save one company's lookup: its events (new ones added) and the check date."""
+    create_filing_history_tables(con)
+    _upsert(con, "filing_event", FILING_EVENT_COLUMNS, events)
+    _upsert(con, "filing_history_checked", FILING_CHECK_COLUMNS,
+            [{"company_number": company_number, "checked_on": checked_on,
+              "filings_seen": filings_seen}])
 
 
 def save_company_profiles(con: duckdb.DuckDBPyConnection, rows: list[dict]) -> int:

@@ -202,7 +202,7 @@ python -m distress_radar.ratios   # (re)create views and print an overview
 ## Early-warning score (week 2)
 
 [`sql/early_warning.sql`](src/distress_radar/sql/early_warning.sql) → view `v_early_warning`,
-one row per company. Eight rule-based flags, each TRUE / FALSE / NULL (unknown), each
+one row per company. Eleven rule-based flags, each TRUE / FALSE / NULL (unknown), each
 worth points set from the back-test (stage D, see below):
 
 | Flag | Source | Rule | Points |
@@ -213,8 +213,11 @@ worth points set from the back-test (stage D, see below):
 | current ratio < 1 | accounts | current assets < creditors < 1 year | 0 (shown only) |
 | confirmation statement overdue | profile or snapshot | API flag, or next due date before the snapshot date | 1 |
 | accounts overdue | profile or snapshot | API flag, or next due date before the snapshot date | 2 |
-| insolvency status | profile or snapshot | liquidation, administration, receivership, CVA, insolvency proceedings | 4 |
+| insolvency status | profile or snapshot | liquidation, administration, receivership, CVA, insolvency proceedings | 5 |
 | proposal to strike off | profile or snapshot | Companies House proposes to remove the company from the register (week 8) | 1 |
+| last accounts filed late | accounts + snapshot | latest accounts arrived over a week after their deadline (9 months after the year end; first accounts 21 months after incorporation) | 1 |
+| director left | filing history | a director's appointment ended (TM01) in the 12 months before the lookup | 3 |
+| new charge | filing history | a lender registered a charge (MR01) in the 12 months before the lookup | 3 |
 
 The three net-asset flags are mutually exclusive, so one deterioration counts once.
 
@@ -222,12 +225,27 @@ The three net-asset flags are mutually exclusive, so one deterioration counts on
 - `red_flag_count` – flags that are TRUE, whatever their points
 - `flags_known` – flags that could be checked (unknown ≠ fine)
 - `flags_triggered` – readable list of the reasons
-- `risk_level` – high (≥ 4 points, so any insolvency status) / medium (2–3) / low (1) / none
+- `risk_level` – high (≥ 5 points, so any insolvency status) / medium (2–4) / low (1) / none
 
 Until stage D every flag counted as one point (high ≥ 3 flags, medium 2, low 1). The
-back-test below showed the signs are not equally strong, so they now carry points;
-confirmation statement overdue and proposal to strike off are not back-tested yet and
-keep one point. `early_warning_history` stores `risk_points` from then on.
+back-test below showed the signs are not equally strong, so they now carry points.
+Step 3 rebuilt the register signs from dated filing history, confirmed their points,
+and added the last three flags; with them, "high" moved from 4 to 5 points so that it
+stays as selective as before. `early_warning_history` stores `risk_points` from stage D on.
+
+### Filing-history lookup (stage D, step 3)
+
+```powershell
+python -m distress_radar.filing_history --from-db 1500   # riskiest companies due a lookup
+```
+
+The daily data has no filing history, so `director left` and `new charge` come from one
+API call per company (its newest 100 filings). Only companies that already score at least
+1 point are looked up, highest score first, each again after 30 days: 1,500 a day
+(about 12 minutes), so the first round of about 50,000 companies takes about a month.
+For companies never looked up the two flags stay unknown. Tables `filing_event` (form
+type, code and date of a few form types from the last 24 months; never names or
+addresses) and `filing_history_checked` (one row per company: when it was looked up).
 
 ## Back-test: do the signs work? (stage D)
 
@@ -256,6 +274,12 @@ accounts that were public at least 3 months before each insolvency.
   known. Scored by points, medium or above catches about a third of the failures
   (against a fifth for "2 or more signs") and its flags are sharper (2.1× against 1.7×).
   Tested on held-out halves too; see [report section 8](docs/report.md#8-follow-up-weighting-the-signs-14-dec-2026).
+- **The register signs are the strongest.** Rebuilt from dated filing history, an
+  overdue filing or a strike-off proposal 3 months before the insolvency was 2.6 to 6.8
+  times as common among the failures. Directors leaving and new charges were about 3
+  times as likely, even a year ahead. With all eleven signs, medium or above flags
+  about half of the failures against a fifth of the survivors; see
+  [report section 9](docs/report.md#9-follow-up-the-register-signs-15-dec-2026).
 
 The report is in [docs/report.md](docs/report.md), and the method, full tables and
 limits are in [docs/backtest-design.md](docs/backtest-design.md).

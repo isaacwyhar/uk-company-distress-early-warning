@@ -7,23 +7,28 @@
 --
 -- Every flag is TRUE (warning), FALSE (fine) or NULL (unknown: figure not
 -- disclosed, or profile not fetched yet). Only TRUE adds to the score;
--- flags_known says how many of the 8 we could actually check, so that
--- "1 flag out of 2 checked" is not mistaken for "1 flag out of 8 checked".
+-- flags_known says how many of the 11 we could actually check, so that
+-- "1 flag out of 2 checked" is not mistaken for "1 flag out of 11 checked".
 --
 -- Points per sign (stage D, from the back-test of 1,000 insolvencies; see
--- docs/report.md section 8). Signs are not equally strong, so each one is
--- worth points, about 1 point per 1.5 times higher odds of insolvency:
---   turned net liabilities      3   back-test: odds about 3.2 times higher
+-- docs/report.md sections 8 and 9). Signs are not equally strong, so each one
+-- is worth points, about 1 point per 1.5 times higher odds of insolvency
+-- (each sign's own effect, with the others held equal):
+--   turned net liabilities      3   odds about 3.2 times higher
 --   net assets halved           2   about 2.1 times
 --   net liabilities             1   about 1.7 times
 --   current ratio below 1       0   about 1.1 times, not clearly above 1 once
 --                                   net assets are known: shown, not scored
---   accounts overdue            2   "no recent accounts" in the back-test:
---                                   about 2.4 times (the closest it measured)
---   confirmation stmt overdue   1   not back-tested yet: kept at 1
---   proposal to strike off      1   not back-tested yet: kept at 1
---   insolvency status           4   the event itself: enough for "high" alone
--- Levels: 4+ points high, 2-3 medium, 1 low, 0 none.
+--   accounts overdue            2   about 2.5 times (rebuilt from filing history)
+--   confirmation stmt overdue   1   about 1.3 times
+--   proposal to strike off      1   about 2.4-3.2 times, but an upper bound
+--                                   (survivor bias): kept at 1
+--   last accounts filed late    1   about 2 times; at 2 points it alone would
+--                                   put 1 in 6 healthy companies at medium
+--   director left (12 months)   3   about 3.4 times  } filing history: only
+--   new charge (12 months)      3   about 2.9 times  } companies with 1+ point
+--   insolvency status           5   the event itself: enough for "high" alone
+-- Levels: 5+ points high, 2-4 medium, 1 low, 0 none.
 -- red_flag_count still counts the signs that fired, to explain a score.
 
 CREATE OR REPLACE VIEW v_early_warning AS
@@ -59,7 +64,19 @@ WITH flags AS (
         -- (week 8 decision): the proposal is a stronger sign than the delay.
         CASE WHEN company_status IS NULL THEN NULL
              ELSE COALESCE(company_status_detail = 'active-proposal-to-strike-off', FALSE)
-        END                                            AS flag_strike_off_proposal
+        END                                            AS flag_strike_off_proposal,
+        -- The latest accounts reached the register late: after 9 months from
+        -- the year end, or for first accounts 21 months from incorporation,
+        -- whichever is later. bulk_date is the daily file they came in, a day
+        -- or so after filing, so a week's margin avoids calling on-time
+        -- filings late. Unknown without the incorporation date.
+        CASE WHEN incorporation_date IS NULL OR period_end IS NULL OR bulk_date IS NULL THEN NULL
+             ELSE bulk_date > GREATEST(period_end + INTERVAL 9 MONTH,
+                                       incorporation_date + INTERVAL 21 MONTH) + INTERVAL 7 DAY
+        END                                            AS flag_last_accounts_filed_late,
+        -- From the filing history (looked up for companies with 1+ point) --
+        director_left_12m                              AS flag_director_left,
+        new_charge_12m                                 AS flag_new_charge
     FROM v_company_risk
 )
 SELECT
@@ -74,9 +91,12 @@ SELECT
     + 2 * COALESCE(flag_accounts_overdue::INT, 0)
     + 1 * COALESCE(flag_confirmation_statement_overdue::INT, 0)
     + 1 * COALESCE(flag_strike_off_proposal::INT, 0)
+    + 1 * COALESCE(flag_last_accounts_filed_late::INT, 0)
+    + 3 * COALESCE(flag_director_left::INT, 0)
+    + 3 * COALESCE(flag_new_charge::INT, 0)
     -- A formal insolvency status is already the event we want to warn
     -- about: worth the full "high" threshold on its own.
-    + 4 * COALESCE(flag_insolvency_status::INT, 0)    AS risk_points,
+    + 5 * COALESCE(flag_insolvency_status::INT, 0)    AS risk_points,
 
     -- How many signs fired, whatever their points (for explaining a score).
       COALESCE(flag_turned_net_liabilities::INT, 0)
@@ -86,7 +106,10 @@ SELECT
     + COALESCE(flag_confirmation_statement_overdue::INT, 0)
     + COALESCE(flag_accounts_overdue::INT, 0)
     + COALESCE(flag_insolvency_status::INT, 0)
-    + COALESCE(flag_strike_off_proposal::INT, 0)      AS red_flag_count,
+    + COALESCE(flag_strike_off_proposal::INT, 0)
+    + COALESCE(flag_last_accounts_filed_late::INT, 0)
+    + COALESCE(flag_director_left::INT, 0)
+    + COALESCE(flag_new_charge::INT, 0)               AS red_flag_count,
 
     -- Coverage: how many flags could be evaluated (not NULL).
       (flag_turned_net_liabilities IS NOT NULL)::INT
@@ -96,7 +119,10 @@ SELECT
     + (flag_confirmation_statement_overdue IS NOT NULL)::INT
     + (flag_accounts_overdue IS NOT NULL)::INT
     + (flag_insolvency_status IS NOT NULL)::INT
-    + (flag_strike_off_proposal IS NOT NULL)::INT     AS flags_known,
+    + (flag_strike_off_proposal IS NOT NULL)::INT
+    + (flag_last_accounts_filed_late IS NOT NULL)::INT
+    + (flag_director_left IS NOT NULL)::INT
+    + (flag_new_charge IS NOT NULL)::INT              AS flags_known,
 
     -- Human-readable list of the flags that fired, for explaining a score.
     -- CONCAT_WS skips NULLs, and CASE without ELSE gives NULL when FALSE.
@@ -108,15 +134,18 @@ SELECT
         CASE WHEN flag_confirmation_statement_overdue THEN 'confirmation statement overdue' END,
         CASE WHEN flag_accounts_overdue               THEN 'accounts overdue' END,
         CASE WHEN flag_insolvency_status              THEN 'insolvency status' END,
-        CASE WHEN flag_strike_off_proposal            THEN 'proposal to strike off' END
+        CASE WHEN flag_strike_off_proposal            THEN 'proposal to strike off' END,
+        CASE WHEN flag_last_accounts_filed_late       THEN 'last accounts filed late' END,
+        CASE WHEN flag_director_left                  THEN 'director left' END,
+        CASE WHEN flag_new_charge                     THEN 'new charge' END
     )                                                 AS flags_triggered,
 
     -- Bands for filtering and charts. Medium starts at 2 points: one strong
     -- sign (turned net liabilities, net assets halved, accounts overdue) or
-    -- two weaker ones. In the back-test "2+ points" caught about twice as
-    -- many failures as the old "2+ signs", at a higher hit rate.
+    -- two weaker ones. High starts at 5 points: with the filing-history signs,
+    -- "5+" flags more failures than the old "4+" did, at the same hit rate.
     CASE
-        WHEN risk_points >= 4                         THEN 'high'
+        WHEN risk_points >= 5                         THEN 'high'
         WHEN risk_points >= 2                         THEN 'medium'
         WHEN risk_points = 1                          THEN 'low'
         ELSE 'none'

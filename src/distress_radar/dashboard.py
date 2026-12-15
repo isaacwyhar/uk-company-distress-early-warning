@@ -29,7 +29,7 @@ PLACEHOLDER = "/*__DASHBOARD_DATA__*/null"
 # stays small and fast; the full list is in the database.
 TABLE_ROWS = 500
 
-# Display names for the 8 warning signs, in the order they are explained on the page.
+# Display names for the 11 warning signs, in the order they are explained on the page.
 FLAG_COLUMNS = {
     "flag_turned_net_liabilities": "Turned net liabilities",
     "flag_net_liabilities": "Net liabilities",
@@ -39,6 +39,9 @@ FLAG_COLUMNS = {
     "flag_accounts_overdue": "Accounts overdue",
     "flag_insolvency_status": "Insolvency status",
     "flag_strike_off_proposal": "Proposal to strike off",
+    "flag_last_accounts_filed_late": "Last accounts filed late",
+    "flag_director_left": "Director left (12 months)",
+    "flag_new_charge": "New charge (12 months)",
 }
 
 TOTALS_SQL = """

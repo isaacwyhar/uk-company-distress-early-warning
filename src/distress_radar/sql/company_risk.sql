@@ -63,6 +63,25 @@ QUALIFY ROW_NUMBER() OVER (
 ) = 1;
 
 
+-- Recent filings of the companies whose filing history was looked up
+-- (filing_history.py, stage D step 3): did a director leave, or a lender
+-- register a new charge, in the 12 months before the lookup?
+-- Companies never looked up have no row here, so after the LEFT JOIN below
+-- their answers are NULL (unknown), not FALSE.
+CREATE OR REPLACE VIEW v_filing_signs AS
+SELECT
+    c.company_number,
+    c.checked_on                                         AS filing_history_date,
+    count(e.transaction_id) FILTER (WHERE e.type = 'TM01') > 0 AS director_left_12m,
+    count(e.transaction_id) FILTER (WHERE e.type = 'MR01') > 0 AS new_charge_12m
+FROM filing_history_checked AS c
+LEFT JOIN filing_event AS e
+    ON  e.company_number = c.company_number
+    AND e.filing_date >  c.checked_on - INTERVAL 12 MONTH
+    AND e.filing_date <= c.checked_on
+GROUP BY c.company_number, c.checked_on;
+
+
 -- One row per company with accounts, plus its status where we have one.
 --
 -- LEFT JOIN works like an Excel VLOOKUP from the ratios sheet into the
@@ -95,9 +114,22 @@ SELECT
     s.status_date,
     p.has_insolvency_history,      -- only the API has this one
     p.snapshot_date                AS profile_date,
-    p.company_number IS NOT NULL   AS has_profile   -- FALSE = not looked up in the API yet
+    p.company_number IS NOT NULL   AS has_profile,  -- FALSE = not looked up in the API yet
+    i.incorporation_date,          -- from the snapshot (for the first accounts' deadline)
+    f.filing_history_date,         -- NULL = filing history not looked up
+    f.director_left_12m,
+    f.new_charge_12m
 FROM v_latest_ratios AS r
 LEFT JOIN v_latest_profile AS p
     ON p.company_number = r.company_number
 LEFT JOIN v_latest_status AS s
-    ON s.company_number = r.company_number;
+    ON s.company_number = r.company_number
+LEFT JOIN (
+    SELECT company_number, max(incorporation_date) AS incorporation_date
+    FROM company_snapshot
+    WHERE company_number IN (SELECT company_number FROM accounts_balance_sheet)
+    GROUP BY company_number
+) AS i
+    ON i.company_number = r.company_number
+LEFT JOIN v_filing_signs AS f
+    ON f.company_number = r.company_number;

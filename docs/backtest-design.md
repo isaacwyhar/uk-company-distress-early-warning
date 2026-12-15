@@ -363,7 +363,7 @@ None of this is stored. The back-test keeps only:
 
 ## 13. Step 3: the register signs, rebuilt from filing history
 
-Status: **run done (15 Dec 2026), results below; decisions pending.** Module:
+Status: **run done and acted on (15 Dec 2026)**, see the decision at the end. Module:
 `backtest_register.py`, same sample.
 
 The live score has three signs from the company register: accounts overdue,
@@ -464,3 +464,22 @@ calls.
 
 **Bias.** As said above, controls are survivors, so the register-sign ratios are
 upper bounds, the strike-off ones most of all.
+
+### Decision (15 Dec 2026)
+
+The owner chose to add three signs and to get the filing history by per-company
+lookups rather than the streaming API:
+
+- **Last accounts filed late, 1 point.** Read from data the pipeline already has (the
+  daily file date against the deadline). A model with only the live signs and the
+  three new ones gives it about 2 points, but at 2 it would on its own put 18% of
+  survivors at medium (medium+ ratio 2.1× instead of 2.5×).
+- **Director left and new charge, 3 points each** (own effects 3.5× and 2.9× in that
+  model; 3 points in 17 and 9 of 20 half-samples, the rest mostly 2 or 4).
+- **Lookups:** 1,500 companies a day with at least 1 point, riskiest first, each again
+  after 30 days. Simulated in the back-test by counting the two signs only for
+  companies with another sign.
+- **High from 5 points** (insolvency status 5): medium or above 53.3% of failures
+  against 20.9% of survivors (2.5×); high 12.4% against 1.6% (7.8×), against 9.1% and
+  1.3% (7.0×) before.
+- Live points of the existing signs are unchanged.

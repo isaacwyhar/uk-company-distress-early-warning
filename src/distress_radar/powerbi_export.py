@@ -6,7 +6,7 @@ natively (Get data > Parquet). This module writes a small "star schema":
     Lookup tables (one row per thing, describe it)   Fact tables (many rows, things that happened)
     ------------------------------------------------  ---------------------------------------------
     companies     one row per company (latest view)   accounts        every set of accounts parsed
-    risk_levels   the 4 levels, in report order       warning_signs   each company x each of 8 signs
+    risk_levels   the 4 levels, in report order       warning_signs   each company x each of 11 signs
     refresh_info  one row: when and from what data    daily_levels    companies per level per day
                                                       status_changes  status changes seen so far
 
@@ -68,8 +68,8 @@ ORDER BY company_number
 
 RISK_LEVELS_SQL = """
 SELECT * FROM (VALUES
-    ('high',   1, 'High',   '4 or more points, or an insolvency status'),
-    ('medium', 2, 'Medium', '2 or 3 points'),
+    ('high',   1, 'High',   '5 or more points, or an insolvency status'),
+    ('medium', 2, 'Medium', '2 to 4 points'),
     ('low',    3, 'Low',    '1 point'),
     ('none',   4, 'None',   'no points among the signs that could be checked')
 ) AS t(risk_level, sort_order, level_name, rule)

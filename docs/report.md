@@ -250,3 +250,61 @@ at 3 in 15 of the 20 runs, net assets halved at 2 in 18.
 The daily history keeps the old levels for earlier days, so the trend lines step
 once, on the day the rule changed. Re-run `python -m distress_radar.backtest
 evaluate` to see both rules side by side ("signs on: 2+" and "points: 2+").
+
+## 9. Follow-up: the register signs (15 Dec 2026)
+
+Three live signs come from the company register, not the accounts: accounts overdue,
+confirmation statement overdue and a proposal to strike off. Companies House keeps no
+record of their past state, so the first back-test could not test them. But every
+filing has a date, so the register as it stood on any past day can be rebuilt from the
+filings made by then, like an auditor's cut-off test. The full filing history of the
+same 3,000 companies was read (3,172 API calls), keeping only form types and dates.
+
+**Three months before the insolvency:**
+
+| Sign | Failed | Survived | Own effect, other signs held equal |
+|---|---:|---:|---:|
+| Accounts overdue | 28.1% | 9.2% | 2.5× |
+| Confirmation statement overdue | 19.6% | 7.4% | 1.3× |
+| Proposal to strike off | 9.4% | 1.4% | 3.2× |
+| Last accounts filed late *(new)* | 36.7% | 17.6% | 2.1× |
+| Director left in the last year *(new)* | 16.0% | 6.2% | 3.5× |
+| New charge in the last year *(new)* | 4.7% | 1.9% | 2.9× |
+
+*Own effects from one model with these signs and the accounts signs together.*
+
+- **The register signs are the strongest so far**, and the live points fit them. An
+  overdue confirmation statement adds little once overdue accounts are known.
+- **Directors leaving and new charges** are strong and independent of the rest, and
+  still about 3× a year ahead. A lender taking security, or a director stepping down,
+  often comes before the end.
+- **Caution:** the survivors were picked among companies still active today. A
+  company that got a strike-off notice and was then dissolved could never be picked,
+  so the register-sign ratios are upper bounds, the strike-off one most of all.
+
+**What changed in the live score:**
+
+| Sign | Points |
+|---|---:|
+| Last accounts filed late | 1 |
+| Director left (last 12 months) | 3 |
+| New charge (last 12 months) | 3 |
+| Insolvency status | 5 (was 4, still enough for "high" alone) |
+
+High now starts at **5 points** (medium 2–4). Late filing gets 1 point, not the 2 the
+model suggests: at 2 points it would put on its own 1 in 6 healthy companies at
+medium. Late filing is read from data the pipeline already has. Directors and charges
+need the filing history, which is looked up each day for 1,500 companies that already
+score at least 1 point (each again after 30 days); for the others those two signs stay
+unknown.
+
+**Effect in the back-test** (that lookup limit included):
+
+| Rule | Medium+: failed | Medium+: survived | High: failed | High: survived |
+|---|---:|---:|---:|---:|
+| Before step 3 (8 signs, high 4+) | 42.9% | 17.1% | 9.1% | 1.3% |
+| Now (11 signs, high 5+) | 53.3% | 20.9% | 12.4% | 1.6% |
+
+Medium or above now flags about half of the failures at the same hit rate (2.5×), and
+"high" catches more failures while staying as precise (about 7.8×). The method, tables
+and data needs are in [backtest-design.md, section 13](backtest-design.md#13-step-3-the-register-signs-rebuilt-from-filing-history).

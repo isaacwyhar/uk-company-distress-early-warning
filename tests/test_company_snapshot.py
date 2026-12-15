@@ -175,8 +175,9 @@ def test_snapshot_fills_the_status_of_companies_never_looked_up(con):
     # Liquidation in the snapshot = insolvency status = high risk.
     assert risk(con, "00000001") == ("liquidation", False, False, "snapshot", "high")
     # Overdue is judged on the snapshot date (12 Dec): both deadlines had passed.
-    # 3 flags: net liabilities + accounts overdue + confirmation statement overdue.
-    assert risk(con, "00000002") == ("active", True, True, "snapshot", "high")
+    # Net liabilities (1) + accounts overdue (2) + confirmation statement
+    # overdue (1) = 4 points: medium (high starts at 5).
+    assert risk(con, "00000002") == ("active", True, True, "snapshot", "medium")
 
 
 def test_accounts_filed_after_the_snapshot_are_not_overdue(con):
