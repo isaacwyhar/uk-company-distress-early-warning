@@ -360,3 +360,107 @@ None of this is stored. The back-test keeps only:
 | 3 | Size | about 1,000 cases, 2,000 controls (after the pilot) |
 | 4 | Case types | creditors' voluntary liquidation, compulsory liquidation, administration |
 | 5 | Phase 2 (overdue sign) | later, after the main results |
+
+## 13. Step 3: the register signs, rebuilt from filing history
+
+Status: **run done (15 Dec 2026), results below; decisions pending.** Module:
+`backtest_register.py`, same sample.
+
+The live score has three signs from the company register: accounts overdue,
+confirmation statement overdue and a proposal to strike off. Companies House does not
+keep their past state, but every filing in a company's history has a date. So the
+state on the cut-off date (3 or 12 months before the reference date) can be rebuilt
+from the filings made by then, like rolling a ledger back to a cut-off.
+
+**Data.** The full filing history of each of the 3,000 sample companies (about one
+API call each). Only the form type, its fixed description code and its dates are
+stored (table `bt_event`). Director names, PSC names and addresses in the history
+are never kept.
+
+**Rebuilt live signs** (all on the cut-off date, from filings made by then):
+
+| Sign | Rule |
+|---|---|
+| Accounts overdue | next accounts due 9 months after the next year end (last accounts + 12 months, or the new year end of a later AA01); first accounts 21 months after incorporation |
+| Confirmation statement overdue | 12 months and 14 days after the last statement or annual return (or incorporation) |
+| Proposal to strike off | a compulsory first Gazette notice (GAZ1) in the last 12 months, not discontinued (DISS40) |
+
+Extension, shortened-period and filing-by-post rules are left out, so the dates are
+estimates; they err towards "overdue".
+
+**Candidate new signs** (not in the live score yet), each "in the 12 months before
+the cut-off" unless stated:
+
+| Candidate | Filing |
+|---|---|
+| Last accounts filed late | the latest accounts reached the register after their deadline |
+| Earlier strike-off notice | any compulsory GAZ1 in the 5 years before |
+| Voluntary strike-off | DS01, the directors applied to close the company |
+| New charge | MR01, a lender registered security |
+| Director left | TM01 |
+| Registered office moved | AD01 |
+| Year end changed | AA01 |
+
+**Bias to keep in mind.** Controls are companies still active today (section 3). A
+company that got a strike-off notice and was then dissolved could never be a control,
+so controls carry fewer strike-off and overdue signs than a fair random sample would.
+The ratios for those signs are therefore **upper bounds**. The accounts signs do not
+have this problem to the same degree.
+
+### Result (15 Dec 2026)
+
+Fetch: 3,000 companies, 3,172 API calls, 117,291 filings. Register as it stood
+3 months before the reference date (cases out of 1,000, controls out of 2,000):
+
+| Sign | Cases | Controls | Ratio | Odds, all signs held equal (95%) |
+|---|---:|---:|---:|---:|
+| Accounts overdue | 28.1% | 9.2% | 3.0× | 2.8× (2.0–3.9) |
+| Confirmation statement overdue | 19.6% | 7.4% | 2.6× | 1.4× (1.0–2.1) |
+| Proposal to strike off | 9.4% | 1.4% | 6.8× | 2.4× (1.5–4.0) |
+| *Last accounts filed late* | 36.7% | 17.6% | 2.1× | 1.8× (1.4–2.2) |
+| *Earlier strike-off notice (5 years)* | 33.7% | 15.2% | 2.2× | 1.7× (1.4–2.2) |
+| *Voluntary strike-off applied* | 2.1% | 0.2% | 10.5× | 8.1× (2.5–26) |
+| *New charge* | 4.7% | 1.9% | 2.5× | 2.9× (1.8–4.7) |
+| *Director left* | 16.0% | 6.2% | 2.6× | 3.4× (2.5–4.5) |
+| *Registered office moved* | 16.4% | 9.8% | 1.7× | 1.6× (1.2–2.0) |
+| *Year end changed* | 8.7% | 3.5% | 2.5× | 2.0× (1.4–3.0) |
+
+*Italics: candidates, not in the live score.* The last column comes from one
+logistic regression with the accounts signs and all register signs together
+(2,886 companies with every sign known). It is each sign's own effect.
+
+**What it shows.**
+
+1. **The live register signs are confirmed.** The rebuilt overdue and strike-off signs
+   are the strongest single signs tested so far. Their own effects (2.8×, 1.4×, 2.4×)
+   match the live points (2, 1, 1) within about one point. Raising them (accounts
+   overdue 3, strike-off 2) would mostly make "high" larger and less precise: 21% of
+   failures at 3.0× instead of 9% at 7.0×. Medium or above hardly changes.
+2. **The live score does better than step 2 estimated.** With the real register
+   signs instead of the "no recent accounts" stand-in, medium or above catches 43% of
+   failures against 17% of survivors (2.5×); at 12 months, 30% against 15% (2.1×).
+3. **Confirmation statement overdue adds little** once accounts overdue is known
+   (1.4× at 3 months, below 1 at 12 months).
+4. **Directors leaving and new charges are strong new signs** (about 3×, also at 12
+   months), and independent of the rest. Filing late last time and an earlier
+   strike-off notice add about 1.7× each.
+5. **Voluntary strike-off is too rare to judge** (25 companies) and the most affected
+   by the survivor bias below.
+
+Adding the candidates to the live score (points from the regression) trades more
+coverage for more false alarms. Medium or above, 3-month lead:
+
+| Rule | Failures flagged | Survivors flagged | Ratio |
+|---|---:|---:|---:|
+| Live score now | 42.9% | 17.1% | 2.5× |
+| + last accounts late (1), earlier strike-off notice (1) | 54.1% | 22.2% | 2.4× |
+| + also director left (3), new charge (3), office moved (1) | 67.8% | 30.4% | 2.2× |
+
+**Data needed for the live score.** The daily pipeline has no filing history. Late
+filing can be read from data it already has (the accounts' filing date against the
+year end). Directors leaving, new charges, office moves and Gazette notices need a
+new feed: the Companies House filing-history stream or per-company filing-history
+calls.
+
+**Bias.** As said above, controls are survivors, so the register-sign ratios are
+upper bounds, the strike-off ones most of all.
