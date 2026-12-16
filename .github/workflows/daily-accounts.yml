@@ -49,6 +49,10 @@ jobs:
       # How many profiles to look up per day. At 0.5 s per call, 500 take
       # about 5 minutes and stay under the API limit (600 per 5 minutes).
       PROFILES_PER_DAY: 500
+      # How many filing histories to look up per day (stage D, step 3): companies
+      # with at least 1 point, riskiest first, each again after 30 days. About
+      # 12 minutes at 0.5 s per call; ~40,000 such companies take about a month.
+      FILINGS_PER_DAY: 1500
 
     steps:
       - name: Check out code
@@ -111,6 +115,15 @@ jobs:
         timeout-minutes: 20
         run: python -m distress_radar.company_profile --from-db "$PROFILES_PER_DAY"
 
+      - name: Look up filing histories of the riskier companies
+        id: filings
+        # Directors leaving and new charges (two warning signs) come from the
+        # filing history. Same rules as the profiles: if the API is down, the
+        # day's data is still saved, and the summary shows the problem.
+        continue-on-error: true
+        timeout-minutes: 25
+        run: python -m distress_radar.filing_history --from-db "$FILINGS_PER_DAY"
+
       - name: Record today's warning levels and list status changes
         # Saves each company's score on the days it changes, so a later
         # liquidation can be compared with the warning we had BEFORE it.
@@ -150,6 +163,7 @@ jobs:
         # Text written to $GITHUB_STEP_SUMMARY appears on the run's page on GitHub.
         env:
           PROFILE_STEP: ${{ steps.profiles.outcome }} # success / failure
+          FILING_STEP: ${{ steps.filings.outcome }}
         run: |
           python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
           import os
@@ -173,6 +187,15 @@ jobs:
           print(f"- Lookup step: {os.environ['PROFILE_STEP']}")
           print(f"- Looked up today: {today:,}")
           print(f"- Companies with a profile: {ever:,}")
+
+          today, ever = con.execute(
+              "SELECT count(*) FILTER (WHERE checked_on = current_date), count(*) "
+              "FROM filing_history_checked"
+          ).fetchone()
+          print("## Filing histories")
+          print(f"- Lookup step: {os.environ['FILING_STEP']}")
+          print(f"- Looked up today: {today:,}")
+          print(f"- Companies looked up so far: {ever:,}")
 
           snap_date, snap_rows = con.execute(
               "SELECT max(snapshot_date), count(*) FROM company_snapshot"

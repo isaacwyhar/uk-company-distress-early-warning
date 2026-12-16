@@ -77,7 +77,7 @@ def test_several_warnings_add_up(con):
     assert known == 8
     assert triggered == "turned net liabilities, current ratio < 1, confirmation statement overdue"
     assert points(con, "00000002") == 4      # 3 + 0 + 1
-    assert level == "high"
+    assert level == "medium"                 # high starts at 5
 
 
 def test_turning_negative_counts_once_not_three_times(con):
@@ -107,14 +107,14 @@ def test_insolvency_status_is_always_high(con):
     count, _, triggered, level = score(con, "00000004")
     assert count == 1
     assert triggered == "insolvency status"
-    assert points(con, "00000004") == 4
+    assert points(con, "00000004") == 5
     assert level == "high"
 
 
 def test_proposal_to_strike_off_counts_as_a_sign(con):
     # Company 5 already has net assets halved (2 points). Companies House now
     # proposes to strike it off, and its confirmation statement is overdue:
-    # both count (week 8 decision), 1 point each, so 4 points -> high.
+    # both count (week 8 decision), 1 point each, so 4 points -> medium.
     con.execute(
         "INSERT INTO company_profile (company_number, snapshot_date, company_status, "
         "company_status_detail, accounts_overdue, confirmation_statement_overdue, fetched_at) "
@@ -122,7 +122,7 @@ def test_proposal_to_strike_off_counts_as_a_sign(con):
         [date(2026, 12, 2), datetime(2026, 12, 2)],
     )
     count, known, triggered, level = score(con, "00000005")
-    assert (count, known, level) == (3, 8, "high")
+    assert (count, known, level) == (3, 8, "medium")
     assert points(con, "00000005") == 4
     assert triggered == "net assets halved, confirmation statement overdue, proposal to strike off"
 
@@ -174,3 +174,81 @@ def test_accounts_overdue_alone_is_medium(con):
 def test_turned_net_liabilities_alone_is_medium(con):
     add_company(con, "00000009", current_assets=200, net_assets=-5, net_assets_prior=10)
     assert (points(con, "00000009"), score(con, "00000009")[3]) == (3, "medium")
+
+
+# --- Stage D step 3: late filing and the filing-history signs ------------------------
+
+def add_incorporation(con, number, incorporated):
+    # An older snapshot row: gives the incorporation date, while the newer API
+    # profile still decides the status.
+    con.execute("INSERT INTO company_snapshot (snapshot_date, company_number, company_status, "
+                "incorporation_date) VALUES (?, ?, 'active', ?)",
+                [date(2026, 11, 1), number, incorporated])
+
+
+def add_late_filer(con, number, period_end, incorporated):
+    save_accounts(con, [{"bulk_date": date(2026, 12, 1), "period_end": period_end,
+                         "source_file": f"{number}.html", "company_number": number,
+                         "current_assets": 200, "creditors_within_one_year": 100,
+                         "net_assets": 100, "net_assets_prior": 90}])
+    con.execute("INSERT INTO company_profile (company_number, snapshot_date, company_status, "
+                "accounts_overdue, confirmation_statement_overdue, fetched_at) "
+                "VALUES (?, ?, 'active', FALSE, FALSE, ?)",
+                [number, date(2026, 12, 2), datetime(2026, 12, 2)])
+    add_incorporation(con, number, incorporated)
+
+
+def late(con, number):
+    return con.execute("SELECT flag_last_accounts_filed_late, risk_points FROM v_early_warning "
+                       "WHERE company_number = ?", [number]).fetchone()
+
+
+def test_accounts_filed_after_the_deadline_are_late(con):
+    # Year end Dec 2025: due 30 Sep 2026, arrived 1 Dec 2026.
+    add_late_filer(con, "00000010", date(2025, 12, 31), date(2010, 5, 1))
+    assert late(con, "00000010") == (True, 1)
+
+
+def test_first_accounts_have_21_months_from_incorporation(con):
+    # Incorporated Mar 2025, first year end Dec 2025: due 1 Dec 2026, not 30 Sep.
+    add_late_filer(con, "00000011", date(2025, 12, 31), date(2025, 3, 1))
+    assert late(con, "00000011") == (False, 0)
+
+
+def test_late_filing_is_unknown_without_the_incorporation_date(con):
+    # Company 1 has no snapshot row.
+    assert late(con, "00000001") == (None, 0)
+
+
+def add_filing_history(con, number, checked_on, *events):
+    con.execute("INSERT INTO filing_history_checked VALUES (?, ?, ?)", [number, checked_on, len(events)])
+    for i, (filed, type_) in enumerate(events):
+        con.execute("INSERT INTO filing_event VALUES (?, ?, ?, ?, '')",
+                    [number, f"{number}-{i}", filed, type_])
+
+
+def history_signs(con, number):
+    return con.execute("SELECT flag_director_left, flag_new_charge, risk_points, risk_level "
+                       "FROM v_early_warning WHERE company_number = ?", [number]).fetchone()
+
+
+def test_filing_history_signs_are_unknown_until_looked_up(con):
+    assert history_signs(con, "00000003")[:2] == (None, None)
+
+
+def test_director_left_and_new_charge_in_the_last_12_months(con):
+    # Company 3: net liabilities (1). A director left in March, a charge in June.
+    add_filing_history(con, "00000003", date(2026, 12, 10),
+                       (date(2026, 3, 1), "TM01"), (date(2026, 6, 1), "MR01"))
+    assert history_signs(con, "00000003") == (True, True, 7, "high")     # 1 + 3 + 3
+
+
+def test_filings_older_than_12_months_do_not_count(con):
+    add_filing_history(con, "00000003", date(2026, 12, 10), (date(2025, 12, 1), "TM01"))
+    assert history_signs(con, "00000003") == (False, False, 1, "low")    # checked, none recent
+
+
+def test_high_starts_at_5_points(con):
+    # Company 5: net assets halved (2) + a director left (3) = 5.
+    add_filing_history(con, "00000005", date(2026, 12, 10), (date(2026, 11, 1), "TM01"))
+    assert history_signs(con, "00000005")[2:] == (5, "high")

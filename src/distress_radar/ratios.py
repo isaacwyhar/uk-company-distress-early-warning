@@ -14,6 +14,7 @@ import duckdb
 from distress_radar.db import (
     create_accounts_table,
     create_company_profile_table,
+    create_filing_history_tables,
     create_snapshot_table,
     create_warning_history_table,
     get_connection,
@@ -29,6 +30,7 @@ def create_views(con: duckdb.DuckDBPyConnection) -> None:
     # Views need their source tables to exist, even if still empty.
     create_accounts_table(con)
     create_company_profile_table(con)
+    create_filing_history_tables(con)
     create_snapshot_table(con)
     create_warning_history_table(con)
     for name in SQL_FILES:

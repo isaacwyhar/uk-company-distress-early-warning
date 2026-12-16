@@ -54,6 +54,16 @@ def test_profile_lookup_runs_after_ingest_and_before_saving():
     assert steps[profiles]["continue-on-error"] is True
 
 
+def test_filing_lookup_runs_after_profiles_and_before_recording_levels():
+    steps = load_workflow()["jobs"]["ingest"]["steps"]
+    names = [s.get("run", "") + s.get("uses", "") for s in steps]
+    profiles = next(i for i, c in enumerate(names) if "distress_radar.company_profile --from-db" in c)
+    filings = next(i for i, c in enumerate(names) if "distress_radar.filing_history --from-db" in c)
+    record = next(i for i, c in enumerate(names) if "distress_radar.status_changes --record" in c)
+    assert profiles < filings < record     # today's levels include today's lookups
+    assert steps[filings]["continue-on-error"] is True
+
+
 def test_release_backup_only_on_main_and_restore_only_without_cache():
     steps = load_workflow()["jobs"]["ingest"]["steps"]
     by_run = {s.get("run", ""): s for s in steps}

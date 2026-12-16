@@ -164,8 +164,8 @@ h3.mini { font-size: 14px; margin: 4px 0 4px; }
     <section class="card">
       <h2>Companies per early-warning level</h2>
       <p class="note">Each warning sign that fires adds points, by how strongly it predicted
-        insolvency in the back-test. High = 4 points or more, or a formal insolvency status;
-        medium = 2 or 3; low = 1.</p>
+        insolvency in the back-test. High = 5 points or more, or a formal insolvency status;
+        medium = 2 to 4; low = 1.</p>
       <div class="chart" id="chart-levels"></div>
       <details class="tv"><summary>Show as table</summary><div id="table-levels"></div></details>
     </section>
@@ -226,18 +226,23 @@ h3.mini { font-size: 14px; margin: 4px 0 4px; }
   <section class="card method">
     <h2>How it works, and its limits</h2>
     <dl>
-      <dt>The 8 warning signs</dt>
+      <dt>The 11 warning signs</dt>
       <dd><ul>
         <li>From the accounts: turned net liabilities this year; net liabilities (already
           last year); net assets halved; current ratio below 1. The three net-asset signs
           exclude each other, so one event is counted once.</li>
-        <li>Points: turned net liabilities 3; net assets halved 2; accounts overdue 2;
-          net liabilities 1; confirmation statement overdue 1; proposal to strike off 1;
-          insolvency status 4. Current ratio below 1 is shown but scores 0: once net
-          assets are known it added almost nothing in the back-test.</li>
         <li>From the company record: confirmation statement overdue; accounts overdue;
           a formal insolvency status (liquidation, administration, receivership...);
-          a proposal by Companies House to strike the company off the register.</li>
+          a proposal by Companies House to strike the company off the register; the
+          latest accounts filed after their deadline.</li>
+        <li>From the filing history, in the last 12 months: a director left; a lender
+          registered a new charge. These are looked up only for companies that already
+          score at least 1 point, about 1,500 a day, each again after 30 days.</li>
+        <li>Points: turned net liabilities 3; director left 3; new charge 3; net assets
+          halved 2; accounts overdue 2; net liabilities 1; confirmation statement
+          overdue 1; proposal to strike off 1; accounts filed late 1; insolvency status 5.
+          Current ratio below 1 is shown but scores 0: once net assets are known it
+          added almost nothing in the back-test.</li>
       </ul></dd>
       <dt>Unknown is not the same as fine</dt>
       <dd>A sign that cannot be checked (a figure not disclosed, or no company record yet)
@@ -248,8 +253,7 @@ h3.mini { font-size: 14px; margin: 4px 0 4px; }
       <dd>The points come from a back-test of 1,000 insolvent companies against 2,000
         similar companies that did not fail. Companies at medium or above failed about
         twice as often as a typical company, so a level is a reason to look closer, not a forecast.
-        The confirmation statement and strike-off signs are not back-tested yet. Small
-        companies often show net liabilities for years without failing.</dd>
+        Small companies often show net liabilities for years without failing.</dd>
       <dt>Not advice</dt>
       <dd>For research and education only. Not credit, investment or legal advice.</dd>
     </dl>
@@ -491,7 +495,7 @@ const highChange = TR.length >= 2
 const tiles = [
   { hero: true, label: "High-risk companies", value: fmt(level("high")),
     detail: `${pct(level("high") / T.companies)} of companies analysed` + (highChange ? ` · ${highChange}` : "") },
-  { label: "Medium risk", value: fmt(level("medium")), detail: "2 or 3 points" },
+  { label: "Medium risk", value: fmt(level("medium")), detail: "2 to 4 points" },
   { label: "Companies analysed", value: fmt(T.companies), detail: "latest accounts per company" },
   { label: "Company status known", value: fmt(T.with_status), detail: "status and filing deadlines" },
   { label: "Accounts parsed", value: fmt(T.accounts), detail: `from ${fmt(T.daily_files)} daily files` },
