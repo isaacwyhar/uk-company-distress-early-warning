@@ -60,10 +60,14 @@ def test_companies_keep_types_and_link_to_companies_house(con, tmp_path):
     first = rows["00000001"]
     assert first["company_name"] == "Struggling Ltd"
     assert first["risk_level"] == "high"
+    # Points (the score that sets the level) and the plain count of signs fired.
+    assert first["risk_points"] == 5
+    assert first["red_flag_count"] == 3
     assert first["latest_period_end"] == date(2026, 3, 31)  # a real date, not text
     assert str(first["net_assets"]) == "-40.25"  # exact pence
     assert first["companies_house_url"].endswith("/company/00000001")
     assert rows["00000002"]["risk_level"] == "none"
+    assert rows["00000002"]["risk_points"] == 0
     assert rows["00000002"]["has_profile"] is False
 
 

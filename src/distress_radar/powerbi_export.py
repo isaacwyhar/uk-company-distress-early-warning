@@ -46,6 +46,7 @@ SELECT
     has_profile,
     profile_date,
     risk_level,
+    risk_points,
     red_flag_count,
     flags_known,
     flags_triggered,
