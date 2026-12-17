@@ -346,7 +346,7 @@ python -m distress_radar.status_changes --record   # also save today's warning l
 
 | File | One row per | Use in the report |
 |---|---|---|
-| `companies` | company (latest accounts, current warning level) | company list, KPI cards, filters |
+| `companies` | company (latest accounts, current warning level and points) | company list, KPI cards, filters |
 | `risk_levels` | warning level, with sort order and rule | sorts High > Medium > Low > None |
 | `warning_signs` | company x warning sign (Yes / No / Unknown) | how often each sign fires |
 | `accounts` | set of accounts parsed, with ratios | distributions, accounts per file |
