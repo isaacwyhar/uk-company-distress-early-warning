@@ -59,6 +59,21 @@
                       "Entity": "companies"
                     }
                   },
+                  "Property": "risk_points"
+                }
+              },
+              "queryRef": "companies.risk_points",
+              "nativeQueryRef": "risk_points",
+              "displayName": "Points"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "companies"
+                    }
+                  },
                   "Property": "red_flag_count"
                 }
               },
@@ -169,7 +184,7 @@
                     "Entity": "companies"
                   }
                 },
-                "Property": "red_flag_count"
+                "Property": "risk_points"
               }
             },
             "direction": "Descending"
@@ -273,7 +288,7 @@
             "value": {
               "expr": {
                 "Literal": {
-                  "Value": "380D"
+                  "Value": "320D"
                 }
               }
             }
@@ -308,6 +323,20 @@
           },
           "selector": {
             "metadata": "risk_levels.level_name"
+          }
+        },
+        {
+          "properties": {
+            "value": {
+              "expr": {
+                "Literal": {
+                  "Value": "80D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "companies.risk_points"
           }
         },
         {

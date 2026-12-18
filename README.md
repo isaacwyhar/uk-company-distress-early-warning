@@ -363,21 +363,27 @@ parameter), so no Python or local files are needed. It is saved as a Power BI Pr
 plain text files that git can track; Power BI's local data cache is git-ignored. The dark
 theme is [`powerbi/distress-radar-dark.json`](powerbi/distress-radar-dark.json).
 
-The report has three pages (screenshots from 13 Dec 2026, with all eight warning signs):
+The report has three pages (screenshots from 17 Dec 2026, with all eleven warning signs and
+the levels set by points):
 
-**1. Overview:** key figures, companies per warning level, and high-risk companies per day.
+**1. Overview:** key figures, companies per warning level with the rule for each level, and
+high-risk companies per day.
 
 ![Power BI overview page](docs/powerbi/overview.png)
 
 **2. Warning signs:** how much we know about each sign (Yes / No / Unknown) and how often
 it fires among the companies checked. The warning-level tiles filter the page.
+"Director left" and "New charge" are still mostly Unknown: filing histories are looked up
+about 1,500 companies a day, riskiest first, so their rates describe riskier companies for now.
 
 ![Power BI warning signs page](docs/powerbi/warning-signs.png)
 
-**3. Companies:** the company list, riskiest first, with the signs fired, key figures and a
-link to each company's Companies House page. Filter by warning level or search by name.
-The screenshot shows the Medium level: names now come from the accounts too (week 6), so
-companies not looked up yet still have a name; only their status waits for the API.
+**3. Companies:** the company list, riskiest first (most points), with the signs fired, key
+figures and a link to each company's Companies House page. Filter by warning level or
+search by name.
+The screenshot shows the High level. Points and signs differ because each sign carries its
+own points: the top company has 13 points from six signs. Names come from the accounts too
+(week 6), so companies not looked up yet still have a name.
 
 ![Power BI companies page](docs/powerbi/companies.png)
 
