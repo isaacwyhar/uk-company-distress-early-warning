@@ -236,13 +236,16 @@ stays as selective as before. `early_warning_history` stores `risk_points` from 
 ### Filing-history lookup (stage D, step 3)
 
 ```powershell
-python -m distress_radar.filing_history --from-db 1500   # riskiest companies due a lookup
+python -m distress_radar.filing_history --from-db 4500   # riskiest companies due a lookup
 ```
 
 The daily data has no filing history, so `director left` and `new charge` come from one
 API call per company (its newest 100 filings). Only companies that already score at least
-1 point are looked up, highest score first, each again after 30 days: 1,500 a day
-(about 12 minutes), so the first round of about 50,000 companies takes about a month.
+1 point are looked up, highest score first, each again after 30 days: 4,500 a day
+(`FILINGS_PER_DAY`, about 50 minutes; 1,500 a day until 23 Dec 2026). That keeps at most
+135,000 companies current. On 22 Dec 2026, 96,430 companies had at least 1 point (37,083
+of them medium or high) and 12,000 had been looked up. The number grows with every daily
+file, so companies with 1 point may wait a long time or never be reached.
 For companies never looked up the two flags stay unknown. Tables `filing_event` (form
 type, code and date of a few form types from the last 24 months; never names or
 addresses) and `filing_history_checked` (one row per company: when it was looked up).
@@ -374,7 +377,7 @@ high-risk companies per day.
 **2. Warning signs:** how much we know about each sign (Yes / No / Unknown) and how often
 it fires among the companies checked. The warning-level tiles filter the page.
 "Director left" and "New charge" are still mostly Unknown: filing histories are looked up
-about 1,500 companies a day, riskiest first, so their rates describe riskier companies for now.
+for a limited number of companies a day, riskiest first, so their rates describe riskier companies for now.
 
 ![Power BI warning signs page](docs/powerbi/warning-signs.png)
 
@@ -451,7 +454,8 @@ at 10:00 UTC (and on demand via **Actions → Daily accounts ingest → Run work
 4. look up the profiles of the 500 riskiest companies whose profile is missing or older
    than 30 days (`PROFILES_PER_DAY`, ~5 minutes). If the API fails, the step is marked
    failed but the day's accounts are still saved; a single failing company is skipped
-   and retried the next day
+   and retried the next day. Then look up the filing histories of up to 4,500 companies
+   with at least 1 point (`FILINGS_PER_DAY`, ~50 minutes), under the same rules
 5. save today's warning levels to `early_warning_history` (companies whose score changed)
 6. save the database to the cache and (on main) to the `db-backup` Release, upload it as
    an artifact (kept 14 days), write a run summary (rows, files loaded, profiles looked

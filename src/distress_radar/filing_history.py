@@ -11,7 +11,7 @@ looked up, highest score first, each one again after 30 days. Companies with no
 other sign are not looked up: for them the two signs stay unknown.
 
 Run it with:
-    python -m distress_radar.filing_history --from-db 1500
+    python -m distress_radar.filing_history --from-db 4500
     python -m distress_radar.filing_history 00021205 SC702592
 
 Only the form type, its code and its date are stored. The filing history also

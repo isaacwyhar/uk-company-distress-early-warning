@@ -477,7 +477,8 @@ lookups rather than the streaming API:
 - **Director left and new charge, 3 points each** (own effects 3.5× and 2.9× in that
   model; 3 points in 17 and 9 of 20 half-samples, the rest mostly 2 or 4).
 - **Lookups:** 1,500 companies a day with at least 1 point, riskiest first, each again
-  after 30 days. Simulated in the back-test by counting the two signs only for
+  after 30 days (raised to 4,500 a day on 23 Dec 2026, because the number of such
+  companies grew faster than the lookups). Simulated in the back-test by counting the two signs only for
   companies with another sign.
 - **High from 5 points** (insolvency status 5): medium or above 53.3% of failures
   against 20.9% of survivors (2.5×); high 12.4% against 1.6% (7.8×), against 9.1% and

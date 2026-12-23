@@ -30,7 +30,8 @@ failed.
 
 ## 1. The question
 
-The daily score combines eight signs. Four come from the latest accounts:
+When this back-test was run, the daily score combined eight signs (it now has eleven,
+see section 9). Four come from the latest accounts:
 
 | Sign | Rule |
 |---|---|
@@ -294,8 +295,8 @@ same 3,000 companies was read (3,172 API calls), keeping only form types and dat
 High now starts at **5 points** (medium 2–4). Late filing gets 1 point, not the 2 the
 model suggests: at 2 points it would put on its own 1 in 6 healthy companies at
 medium. Late filing is read from data the pipeline already has. Directors and charges
-need the filing history, which is looked up each day for 1,500 companies that already
-score at least 1 point (each again after 30 days); for the others those two signs stay
+need the filing history, which is looked up each day for up to 4,500 companies (1,500
+until 23 Dec 2026) that already score at least 1 point, each again after 30 days; for the others those two signs stay
 unknown.
 
 **Effect in the back-test** (that lookup limit included):

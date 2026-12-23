@@ -35,7 +35,9 @@ concurrency:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Longer than all the step limits below added together (150 minutes), so a
+    # slow day still reaches the steps that save the database.
+    timeout-minutes: 180
     # Tells the "publish" job below whether the dashboard page was built.
     outputs:
       dashboard: ${{ steps.dashboard.outcome }}
@@ -51,8 +53,10 @@ jobs:
       PROFILES_PER_DAY: 500
       # How many filing histories to look up per day (stage D, step 3): companies
       # with at least 1 point, riskiest first, each again after 30 days. About
-      # 12 minutes at 0.5 s per call; ~40,000 such companies take about a month.
-      FILINGS_PER_DAY: 1500
+      # 50 minutes (0.5 s pause plus the call itself). 4,500 a day keeps at most
+      # 135,000 companies current (30 days' worth). On 22 Dec 2026 there were
+      # 96,430 such companies, 37,083 of them medium or high, and more each day.
+      FILINGS_PER_DAY: 4500
 
     steps:
       - name: Check out code
@@ -121,7 +125,8 @@ jobs:
         # filing history. Same rules as the profiles: if the API is down, the
         # day's data is still saved, and the summary shows the problem.
         continue-on-error: true
-        timeout-minutes: 25
+        # Each company is saved as it is looked up, so a timeout keeps the rest.
+        timeout-minutes: 70
         run: python -m distress_radar.filing_history --from-db "$FILINGS_PER_DAY"
 
       - name: Record today's warning levels and list status changes
