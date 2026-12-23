@@ -156,7 +156,11 @@ python -m distress_radar.company_profile 00021205 SC702592
 
 Saves to table `company_profile`: one row per company per day (re-runs on the same
 day overwrite; different days build a history). Stores company status, accounts
-overdue, confirmation statement overdue, next due dates and the full JSON response.
+overdue, confirmation statement overdue, next due dates and the JSON response without
+its address fields: the score does not need them, and a small company's registered office
+can be the owner's home. `python -m distress_radar.remove_addresses` cleans rows saved
+before 23 Dec 2026 and rewrites the database file, so no copy stays in its free space; the
+daily run calls it, and it does nothing once the database is clean.
 Calls are spaced 0.5 s apart (API limit: 600 requests / 5 min); HTTP 429 is retried.
 Known gaps: nested `_CIC.zip` filings (~0.2%) are skipped; group/charity breakdowns are ignored.
 - [x] Step 3 – company profile lookup via REST API

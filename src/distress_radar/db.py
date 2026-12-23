@@ -86,7 +86,7 @@ COMPANY_PROFILE_COLUMNS = {
     "confirmation_statement_next_due": "DATE",
     "has_insolvency_history": "BOOLEAN",
     "date_of_cessation": "DATE",
-    "raw_json": "JSON",                    # full API answer, kept for later use
+    "raw_json": "JSON",                    # API answer without addresses, for later use
     "fetched_at": "TIMESTAMP",
 }
 
