@@ -35,7 +35,7 @@ concurrency:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    # Longer than all the step limits below added together (150 minutes), so a
+    # Longer than all the step limits below added together (160 minutes), so a
     # slow day still reaches the steps that save the database.
     timeout-minutes: 180
     # Tells the "publish" job below whether the dashboard page was built.
@@ -87,6 +87,15 @@ jobs:
         # cache-matched-key is empty when no cache was found at all.
         if: steps.cache.outputs.cache-matched-key == ''
         run: python -m distress_radar.backup restore
+
+      - name: Remove company addresses saved by older versions
+        # Addresses are not needed for the score, so they are no longer saved.
+        # Cleans the restored database once; after that it finds nothing to do.
+        # continue-on-error: a problem here must not lose the day's data, and
+        # the next run tries again.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python -m distress_radar.remove_addresses
 
       - name: Download and parse latest accounts
         run: python -m distress_radar.ingest_accounts

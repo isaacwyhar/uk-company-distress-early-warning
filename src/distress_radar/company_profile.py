@@ -63,6 +63,21 @@ def fetch_company_profile(company_number: str, api_key: str, session=None,
     raise RuntimeError(f"Still rate limited after {max_retries} retries: {company_number}")
 
 
+def without_addresses(data):
+    """The same data without any field whose name contains "address".
+
+    The API answer includes the registered office address. The score does not
+    use it, and for a small company it can be the owner's home, so it is never
+    saved (data minimisation). Works at every level of the nested JSON.
+    """
+    if isinstance(data, dict):
+        return {key: without_addresses(value) for key, value in data.items()
+                if "address" not in key.lower()}
+    if isinstance(data, list):
+        return [without_addresses(item) for item in data]
+    return data
+
+
 def extract_profile_fields(profile: dict) -> dict:
     """Keep the fields we need, flattened into one row.
 
@@ -98,9 +113,9 @@ def extract_profile_fields(profile: dict) -> dict:
         "confirmation_statement_next_due": to_date(confirmation.get("next_due")),
         "has_insolvency_history": profile.get("has_insolvency_history"),
         "date_of_cessation": to_date(profile.get("date_of_cessation")),
-        # Keep the full original answer too, so later steps can use other fields
-        # without calling the API again.
-        "raw_json": json.dumps(profile),
+        # Keep the rest of the answer too (without addresses), so later steps can
+        # use other fields without calling the API again.
+        "raw_json": json.dumps(without_addresses(profile)),
     }
 
 
